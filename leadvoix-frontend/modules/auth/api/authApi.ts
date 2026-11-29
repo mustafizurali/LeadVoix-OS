@@ -25,3 +25,21 @@ export const register = async (
 
   return response.data;
 };
+
+export const forgotPassword = async (
+  email: string
+): Promise<{ message: string }> => {
+  const response = await api.post(API_ENDPOINTS.AUTH.FORGOT_PASSWORD, { email });
+  return response.data;
+};
+
+export const resetPassword = async (
+  token: string,
+  new_password: string
+): Promise<{ message: string }> => {
+  const response = await api.post(API_ENDPOINTS.AUTH.RESET_PASSWORD, {
+    token,
+    new_password,
+  });
+  return response.data;
+};

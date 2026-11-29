@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -24,70 +26,87 @@ from backend.app.api import voice
 
 
 
-app = FastAPI(title="LeadVoix OS API")
-
-
-# CORS
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
+DEFAULT_CORS_ORIGINS = [
     "http://localhost:3000",
     "https://leadvoix.com",
     "https://www.leadvoix.com",
     "http://127.0.0.1:3000",
     "https://lead-voix-frontend.vercel.app",
     "https://lead-voix-frontend-9gwhbub1k-sk-mustafizur-alis-projects.vercel.app",
-],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-@app.middleware("http")
-async def security_headers(request: Request, call_next):
-    response = await call_next(request)
+]
 
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"] = (
-        "camera=(), microphone=(), geolocation=()"
+
+def get_cors_allowed_origins() -> list[str]:
+    """Return safe CORS origins combining defaults with CORS_ALLOWED_ORIGINS (never wildcard)."""
+    origins = list(DEFAULT_CORS_ORIGINS)
+    extra = os.getenv("CORS_ALLOWED_ORIGINS", "")
+    for raw_origin in extra.split(","):
+        cleaned = raw_origin.strip().rstrip("/")
+        if not cleaned or cleaned == "*":
+            continue
+        if cleaned not in origins:
+            origins.append(cleaned)
+    return origins
+
+
+def create_app() -> FastAPI:
+    application = FastAPI(title="LeadVoix OS API")
+
+    # CORS
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=get_cors_allowed_origins(),
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
     )
 
-    return response
+    @application.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
 
-# Core API routers
-app.include_router(auth_router)
-app.include_router(task_router)
-app.include_router(pipeline_router)
-app.include_router(organization_router)
-app.include_router(contact_router)
-app.include_router(lead_router)
-app.include_router(company_router)
-app.include_router(deal_router)
-app.include_router(dashboard_router)
-app.include_router(subscription_router)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = (
+            "camera=(), microphone=(), geolocation=()"
+        )
+
+        return response
+
+    # Core API routers
+    application.include_router(auth_router)
+    application.include_router(task_router)
+    application.include_router(pipeline_router)
+    application.include_router(organization_router)
+    application.include_router(contact_router)
+    application.include_router(lead_router)
+    application.include_router(company_router)
+    application.include_router(deal_router)
+    application.include_router(dashboard_router)
+    application.include_router(subscription_router)
+
+    # AI Voice Agent routers
+    application.include_router(agent.router)
+    application.include_router(agent_knowledge.router)
+    application.include_router(agent_call.router)
+    application.include_router(agent_call_transcript.router)
+    application.include_router(agent_call_summary.router)
+    application.include_router(agent_call_analysis.router)
+    application.include_router(agent_call_intelligence.router)
+    application.include_router(follow_up_task.router)
+    application.include_router(voice.router)
+
+    # Demo Request
+    application.include_router(demo_request.router)
+
+    # JARVIS decoupled to backend/app/jarvis_main.py
+
+    @application.get("/")
+    def root():
+        return {"message": "LeadVoix OS API is running"}
+
+    return application
 
 
-# AI Voice Agent routers
-app.include_router(agent.router)
-app.include_router(agent_knowledge.router)
-app.include_router(agent_call.router)
-app.include_router(agent_call_transcript.router)
-app.include_router(agent_call_summary.router)
-app.include_router(agent_call_analysis.router)
-app.include_router(agent_call_intelligence.router)
-app.include_router(follow_up_task.router)
-app.include_router(voice.router)
-
-
-# Demo Request
-app.include_router(demo_request.router)
-
-# JARVIS Business Digest
-from backend.app.api import jarvis
-app.include_router(jarvis.router)
-
-
-@app.get("/")
-def root():
-    return {"message": "LeadVoix OS API is running"}
+app = create_app()

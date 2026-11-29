@@ -11,6 +11,7 @@ class AgentCreate(BaseModel):
     system_prompt: Optional[str] = None
     greeting_message: Optional[str] = None
     is_active: bool = True
+    twilio_phone_number: Optional[str] = None
 
 
 class AgentUpdate(BaseModel):
@@ -21,6 +22,7 @@ class AgentUpdate(BaseModel):
     system_prompt: Optional[str] = None
     greeting_message: Optional[str] = None
     is_active: Optional[bool] = None
+    twilio_phone_number: Optional[str] = None
 
 
 class AgentResponse(BaseModel):
@@ -32,6 +34,7 @@ class AgentResponse(BaseModel):
     system_prompt: Optional[str]
     greeting_message: Optional[str]
     is_active: bool
+    twilio_phone_number: Optional[str] = None
     organization_id: int
 
     model_config = ConfigDict(

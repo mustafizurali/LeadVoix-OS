@@ -1,3 +1,4 @@
+import os
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -128,17 +129,38 @@ def initiate_call(
         current_user.organization_id,
     )
 
+    if getattr(agent, "is_active", True) is False:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Agent is inactive. Activate the agent before initiating a call.",
+        )
+
     if agent_call.provider_call_id:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="This call has already been initiated",
         )
 
+    norm_phone, ext = normalize_phone(to_number)
+    if not norm_phone:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid destination phone number. Use E.164 format (e.g. +14155551234).",
+        )
+
     if not agent_call.caller_phone and to_number:
         agent_call.caller_phone = to_number
-        norm_phone, ext = normalize_phone(to_number)
         agent_call.caller_phone_normalized = norm_phone
         agent_call.caller_phone_extension = ext
+
+    voice_provider = os.getenv("VOICE_PROVIDER", "").strip().lower()
+    agent_number = (getattr(agent, "twilio_phone_number", None) or "").strip()
+    from_number = agent_number or (settings.TWILIO_PHONE_NUMBER or "").strip()
+    if voice_provider != "mock" and not from_number:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Outbound caller ID (TWILIO_PHONE_NUMBER) is not configured for this environment.",
+        )
 
     try:
         return initiate_voice_call(
@@ -146,7 +168,7 @@ def initiate_call(
             agent=agent,
             agent_call=agent_call,
             to_number=to_number,
-            from_number=settings.TWILIO_PHONE_NUMBER,
+            from_number=from_number,
         )
     except RuntimeError as exc:
         import traceback

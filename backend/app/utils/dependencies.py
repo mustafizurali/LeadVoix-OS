@@ -37,6 +37,14 @@ def get_current_user(
             algorithms=[settings.ALGORITHM],
         )
 
+        purpose = payload.get("purpose")
+        if purpose is not None and purpose != "access":
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid authentication token",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
         subject = payload.get("sub")
 
         # JWT subject must be a canonical positive integer user ID.

@@ -127,6 +127,12 @@ export default function LoginForm() {
               >
                 Password
               </Label>
+              <Link
+                href="/forgot-password"
+                className="text-xs font-medium text-[#24C8D8] transition-colors hover:underline hover:text-[#53d9e6]"
+              >
+                Forgot password?
+              </Link>
             </div>
             <div className="relative">
               <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6F7D9E]" />
