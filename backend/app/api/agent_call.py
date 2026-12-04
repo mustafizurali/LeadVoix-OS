@@ -156,11 +156,19 @@ def initiate_call(
     voice_provider = os.getenv("VOICE_PROVIDER", "").strip().lower()
     agent_number = (getattr(agent, "twilio_phone_number", None) or "").strip()
     from_number = agent_number or (settings.TWILIO_PHONE_NUMBER or "").strip()
-    if voice_provider != "mock" and not from_number:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Outbound caller ID (TWILIO_PHONE_NUMBER) is not configured for this environment.",
-        )
+    if voice_provider != "mock":
+        account_sid = (getattr(settings, "TWILIO_ACCOUNT_SID", None) or "").strip()
+        auth_token = (getattr(settings, "TWILIO_AUTH_TOKEN", None) or "").strip()
+        if not account_sid or not auth_token:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Twilio credentials are not configured for this environment.",
+            )
+        if not from_number:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Outbound caller ID (TWILIO_PHONE_NUMBER) is not configured for this environment.",
+            )
 
     try:
         return initiate_voice_call(

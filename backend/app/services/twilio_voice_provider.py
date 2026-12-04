@@ -9,9 +9,13 @@ from backend.app.services.voice_provider import VoiceProvider
 
 class TwilioVoiceProvider(VoiceProvider):
     def __init__(self):
+        account_sid = (getattr(settings, "TWILIO_ACCOUNT_SID", None) or "").strip()
+        auth_token = (getattr(settings, "TWILIO_AUTH_TOKEN", None) or "").strip()
+        if not account_sid or not auth_token:
+            raise RuntimeError("Twilio credentials are not configured")
         self.client = Client(
-            settings.TWILIO_ACCOUNT_SID,
-            settings.TWILIO_AUTH_TOKEN,
+            account_sid,
+            auth_token,
         )
 
     def initiate_call(
