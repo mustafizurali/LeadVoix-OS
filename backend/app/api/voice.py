@@ -15,6 +15,7 @@ from twilio.twiml.voice_response import VoiceResponse, Gather
 
 from backend.app.core.config import settings
 from backend.app.db.database import get_db, SessionLocal
+from backend.app.models.activity import Activity
 from backend.app.models.agent import Agent
 from backend.app.models.agent_call import AgentCall
 from backend.app.models.agent_call_intelligence import AgentCallIntelligence
@@ -269,8 +270,18 @@ def try_enqueue_call_processing_job(db: Session, agent_call: AgentCall) -> bool:
         .first()
         is not None
     )
+    crm_processed = (
+        db.query(Activity)
+        .filter(
+            Activity.organization_id == agent_call.organization_id,
+            Activity.agent_call_id == agent_call.id,
+            Activity.activity_type == "call",
+        )
+        .first()
+        is not None
+    )
 
-    if already_analyzed:
+    if already_analyzed and crm_processed:
         return False
 
     return enqueue_job_on_conflict_do_nothing(db, agent_call.id)

@@ -1,7 +1,7 @@
 import os
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -22,6 +22,8 @@ from backend.app.services.agent_call import (
     update_agent_call,
     delete_agent_call,
 )
+from backend.app.api.voice import try_enqueue_call_processing_job
+from backend.app.services.call_processing_worker import run_worker_cycle
 from backend.app.services.voice_call import (
     initiate_voice_call,
     end_voice_call,
@@ -203,6 +205,7 @@ def end_call(
     call_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    background_tasks: BackgroundTasks = None,
 ):
     get_authorized_agent(
         db, agent_id, current_user.organization_id
@@ -222,10 +225,20 @@ def end_call(
         )
 
     try:
-        return end_voice_call(
+        completed_call = end_voice_call(
             db=db,
             agent_call=agent_call,
         )
+        if os.getenv("VOICE_PROVIDER", "").strip().lower() == "mock":
+            enqueued = try_enqueue_call_processing_job(db, completed_call)
+            if enqueued:
+                db.commit()
+                if background_tasks is not None:
+                    background_tasks.add_task(
+                        run_worker_cycle,
+                        worker_id=f"mock-call-{completed_call.id}",
+                    )
+        return completed_call
     except RuntimeError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
