@@ -43,7 +43,10 @@ export default function DemoAndPartnerBooking() {
     };
 
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      const apiUrl =
+        process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_REF === "staging"
+          ? "https://leadvoix-backend-staging.onrender.com"
+          : process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
       const response = await fetch(`${apiUrl}/demo-requests/`, {
         method: "POST",
         headers: {
