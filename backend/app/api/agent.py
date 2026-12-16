@@ -19,6 +19,15 @@ router = APIRouter(
 )
 
 
+def _require_organization_id(current_user: User) -> int:
+    if current_user.organization_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="User is not assigned to any organization",
+        )
+    return current_user.organization_id
+
+
 @router.post(
     "",
     response_model=AgentResponse,
@@ -29,7 +38,7 @@ def create_agent(
     db: Session = Depends(get_db),
      current_user: User = Depends(get_current_user),
 ):
-      organization_id = current_user.organization_id
+      organization_id = _require_organization_id(current_user)
       return agent_service.create_agent(
         db=db,
         agent_data=agent_data,
@@ -45,7 +54,7 @@ def get_agents(
     db: Session = Depends(get_db),
       current_user: User = Depends(get_current_user),
 ):
-     organization_id = current_user.organization_id
+     organization_id = _require_organization_id(current_user)
      return agent_service.get_agents(
         db=db,
         organization_id=organization_id,
@@ -61,7 +70,7 @@ def get_agent(
     db: Session = Depends(get_db),
      current_user: User = Depends(get_current_user),
 ):
-      organization_id = current_user.organization_id
+      organization_id = _require_organization_id(current_user)
       agent = agent_service.get_agent_by_id(
         db=db,
         agent_id=agent_id,
@@ -85,7 +94,7 @@ def update_agent(
     db: Session = Depends(get_db),
        current_user: User = Depends(get_current_user),
 ):
-     organization_id = current_user.organization_id
+     organization_id = _require_organization_id(current_user)
      agent = agent_service.get_agent_by_id(
         db=db,
         agent_id=agent_id,
@@ -112,7 +121,7 @@ def delete_agent(
     db: Session = Depends(get_db),
      current_user: User = Depends(get_current_user),
 ):
-    organization_id = current_user.organization_id
+    organization_id = _require_organization_id(current_user)
 
     agent = agent_service.get_agent_by_id(
         db=db,

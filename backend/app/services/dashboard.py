@@ -1,5 +1,6 @@
 from datetime import date
 
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from backend.app.models.user import User
@@ -18,8 +19,9 @@ def get_dashboard_stats(
 ) -> DashboardStatsResponse:
 
     if current_user.organization_id is None:
-        raise ValueError(
-            "User is not assigned to any organization"
+        raise HTTPException(
+            status_code=400,
+            detail="User is not assigned to any organization",
         )
 
     organization_id = current_user.organization_id

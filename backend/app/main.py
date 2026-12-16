@@ -35,6 +35,10 @@ DEFAULT_CORS_ORIGINS = [
     "https://lead-voix-frontend-9gwhbub1k-sk-mustafizur-alis-projects.vercel.app",
 ]
 
+VERCEL_PREVIEW_ORIGIN_REGEX = (
+    r"^https://lead-voix-frontend-[a-z0-9-]+-sk-mustafizur-alis-projects\.vercel\.app$"
+)
+
 
 def get_cors_allowed_origins() -> list[str]:
     """Return safe CORS origins combining defaults with CORS_ALLOWED_ORIGINS (never wildcard)."""
@@ -56,6 +60,7 @@ def create_app() -> FastAPI:
     application.add_middleware(
         CORSMiddleware,
         allow_origins=get_cors_allowed_origins(),
+        allow_origin_regex=VERCEL_PREVIEW_ORIGIN_REGEX,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

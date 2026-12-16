@@ -94,6 +94,12 @@ def read_lead(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    if current_user.organization_id is None:
+        raise HTTPException(
+            status_code=400,
+            detail="User is not assigned to any organization",
+        )
+
     lead = (
         db.query(Lead)
         .filter(
