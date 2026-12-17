@@ -23,7 +23,7 @@ from backend.app.services.pipeline import (
     update_pipeline,
     update_stage,
 )
-from backend.app.utils.dependencies import get_current_user
+from backend.app.utils.dependencies import get_current_user, get_current_org_admin_user
 
 
 router = APIRouter(
@@ -95,7 +95,7 @@ def edit_pipeline(
 def remove_pipeline(
     pipeline_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_org_admin_user),
 ):
     return delete_pipeline(
         db=db,
@@ -169,7 +169,7 @@ def edit_pipeline_stage(
 def remove_pipeline_stage(
     stage_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_org_admin_user),
 ):
     return delete_stage(
         db=db,

@@ -3,7 +3,9 @@ import {
   Lead,
   LeadListResponse,
   CreateLeadPayload,
-  UpdateLeadPayload, 
+  UpdateLeadPayload,
+  LeadConvertPayload,
+  LeadConvertResponse,
 } from "../types/lead.types";
 
 export const getLeads = async (
@@ -62,5 +64,13 @@ export const getLeadCalls = async (
     `/leads/${leadId}/calls`
   );
 
+  return response.data;
+};
+
+export const convertLead = async (
+  leadId: number,
+  data: LeadConvertPayload
+): Promise<LeadConvertResponse> => {
+  const response = await api.post(`/leads/${leadId}/convert`, data);
   return response.data;
 };

@@ -1,8 +1,12 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class OrganizationCreate(BaseModel):
-    name: str
+    name: str = Field(..., min_length=1, max_length=120)
+
+
+class OrganizationUpdate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
 
 
 class OrganizationResponse(BaseModel):

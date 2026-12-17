@@ -1,3 +1,4 @@
+import logging
 from typing import Any, Dict, Optional
 
 from twilio.rest import Client
@@ -5,6 +6,8 @@ from twilio.base.exceptions import TwilioRestException
 
 from backend.app.core.config import settings
 from backend.app.services.voice_provider import VoiceProvider
+
+logger = logging.getLogger(__name__)
 
 
 class TwilioVoiceProvider(VoiceProvider):
@@ -97,10 +100,8 @@ class TwilioVoiceProvider(VoiceProvider):
             ) from exc
 
         except Exception as exc:
-            import traceback
-            traceback.print_exc()
-            error_msg = getattr(exc, 'msg', str(exc))
-            print("\n>>> ASOL TWILIO ERROR:", error_msg, "\n")
+            error_msg = getattr(exc, "msg", str(exc))
+            logger.error("Twilio end_call unexpected error: %s", error_msg)
 
             from fastapi import HTTPException
             raise HTTPException(

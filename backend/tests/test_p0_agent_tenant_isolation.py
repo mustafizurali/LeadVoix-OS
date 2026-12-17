@@ -23,7 +23,8 @@ class P0AgentTenantIsolationTests(P0TenantTestBase):
         self.assertEqual(put_res.status_code, 200)
         self.assertEqual(put_res.json()["name"], "Updated Agent")
 
-        del_res = self.client.delete(f"/agents/{agent_id}", headers=self.headers_a)
+        self.assertEqual(self.client.delete(f"/agents/{agent_id}", headers=self.headers_a).status_code, 403)
+        del_res = self.client.delete(f"/agents/{agent_id}", headers=self.headers_a_admin)
         self.assertEqual(del_res.status_code, 204)
         self.assertIsNone(self.db.query(Agent).filter(Agent.id == agent_id).first())
 
@@ -100,7 +101,8 @@ class P0AgentKnowledgeTenantIsolationTests(P0TenantTestBase):
         self.assertEqual(put_res.status_code, 200)
         self.assertEqual(put_res.json()["title"], "Updated Hours")
 
-        del_res = self.client.delete(f"/agents/{agent_a.id}/knowledge/{knowledge_id}", headers=self.headers_a)
+        self.assertEqual(self.client.delete(f"/agents/{agent_a.id}/knowledge/{knowledge_id}", headers=self.headers_a).status_code, 403)
+        del_res = self.client.delete(f"/agents/{agent_a.id}/knowledge/{knowledge_id}", headers=self.headers_a_admin)
         self.assertEqual(del_res.status_code, 204)
         self.assertIsNone(self.db.query(AgentKnowledge).filter(AgentKnowledge.id == knowledge_id).first())
 

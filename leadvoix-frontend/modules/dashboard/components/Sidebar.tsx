@@ -16,6 +16,7 @@ import {
   PhoneCall,
   FileText,
   Settings,
+  CreditCard,
   ChevronLeft,
   ChevronRight,
   X,
@@ -107,6 +108,11 @@ const navigationGroups: NavGroup[] = [
         href: "/demo-requests",
         icon: FileText,
         adminOnly: true,
+      },
+      {
+        title: "Billing",
+        href: "/billing",
+        icon: CreditCard,
       },
       {
         title: "Settings",

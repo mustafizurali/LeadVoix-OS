@@ -27,7 +27,8 @@ class P0PipelineTenantIsolationTests(P0TenantTestBase):
         self.assertEqual(put_res.status_code, 200)
         self.assertEqual(put_res.json()["name"], "Alpha Enterprise")
 
-        del_res = self.client.delete(f"/pipelines/{pipeline_id}", headers=self.headers_a)
+        self.assertEqual(self.client.delete(f"/pipelines/{pipeline_id}", headers=self.headers_a).status_code, 403)
+        del_res = self.client.delete(f"/pipelines/{pipeline_id}", headers=self.headers_a_admin)
         self.assertEqual(del_res.status_code, 200)
         self.assertIsNone(self.db.query(Pipeline).filter(Pipeline.id == pipeline_id).first())
 
@@ -95,7 +96,8 @@ class P0PipelineTenantIsolationTests(P0TenantTestBase):
         self.assertEqual(put_res.status_code, 200)
         self.assertEqual(put_res.json()["name"], "Qualified")
 
-        del_res = self.client.delete(f"/pipelines/stages/{stage_id}", headers=self.headers_a)
+        self.assertEqual(self.client.delete(f"/pipelines/stages/{stage_id}", headers=self.headers_a).status_code, 403)
+        del_res = self.client.delete(f"/pipelines/stages/{stage_id}", headers=self.headers_a_admin)
         self.assertEqual(del_res.status_code, 200)
         self.assertIsNone(self.db.query(PipelineStage).filter(PipelineStage.id == stage_id).first())
 

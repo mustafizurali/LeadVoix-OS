@@ -17,7 +17,7 @@ from backend.app.services.deal import (
     update_deal,
     delete_deal,
 )
-from backend.app.utils.dependencies import get_current_user
+from backend.app.utils.dependencies import get_current_user, get_current_org_admin_user
 
 router = APIRouter(
     prefix="/deals",
@@ -113,7 +113,7 @@ def edit_deal(
 def remove_deal(
     deal_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_org_admin_user),
 ):
     return delete_deal(
         db,

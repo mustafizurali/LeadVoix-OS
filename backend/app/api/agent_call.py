@@ -1,7 +1,10 @@
+import logging
 import os
 from typing import List
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+
+logger = logging.getLogger(__name__)
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -28,7 +31,8 @@ from backend.app.services.voice_call import (
     initiate_voice_call,
     end_voice_call,
 )
-from backend.app.utils.dependencies import get_current_user
+from backend.app.services.subscription import enforce_call_minute_limit
+from backend.app.utils.dependencies import get_current_user, get_current_org_admin_user
 from backend.app.utils.phone import normalize_phone
 
 
@@ -172,6 +176,8 @@ def initiate_call(
                 detail="Outbound caller ID (TWILIO_PHONE_NUMBER) is not configured for this environment.",
             )
 
+    enforce_call_minute_limit(db, current_user.organization_id)
+
     try:
         return initiate_voice_call(
             db=db,
@@ -181,10 +187,7 @@ def initiate_call(
             from_number=from_number,
         )
     except RuntimeError as exc:
-        import traceback
-        print("\n" + "="*50)
-        print(">>> ASOL TWILIO ERROR:", str(exc))
-        print("="*50 + "\n")
+        logger.error("Twilio call initiation failed for call_id=%s: %s", call_id, exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Twilio Error: {str(exc)}",
@@ -318,7 +321,7 @@ def delete_call(
     agent_id: int,
     call_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_org_admin_user),
 ):
     agent_call = get_authorized_call(
         db,

@@ -1,7 +1,12 @@
 import os
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from backend.app.db.database import get_db
 
 from backend.app.api.auth import router as auth_router
 from backend.app.api.organization import router as organization_router
@@ -110,6 +115,17 @@ def create_app() -> FastAPI:
     @application.get("/")
     def root():
         return {"message": "LeadVoix OS API is running"}
+
+    @application.get("/health")
+    def health(db: Session = Depends(get_db)):
+        try:
+            db.execute(text("SELECT 1"))
+            return {"status": "healthy", "database": "connected"}
+        except Exception:
+            return JSONResponse(
+                status_code=503,
+                content={"status": "unhealthy", "database": "unavailable"},
+            )
 
     return application
 

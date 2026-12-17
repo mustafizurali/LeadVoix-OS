@@ -25,7 +25,8 @@ class P0LeadTenantIsolationTests(P0TenantTestBase):
         self.assertEqual(put_res.status_code, 200)
         self.assertEqual(put_res.json()["status"], "qualified")
 
-        del_res = self.client.delete(f"/leads/{lead_id}", headers=self.headers_a)
+        self.assertEqual(self.client.delete(f"/leads/{lead_id}", headers=self.headers_a).status_code, 403)
+        del_res = self.client.delete(f"/leads/{lead_id}", headers=self.headers_a_admin)
         self.assertEqual(del_res.status_code, 200)
         self.assertIsNone(self.db.query(Lead).filter(Lead.id == lead_id).first())
 
@@ -182,7 +183,8 @@ class P0ContactTenantIsolationTests(P0TenantTestBase):
         self.assertEqual(put_res.status_code, 200)
         self.assertEqual(put_res.json()["status"], "active")
 
-        del_res = self.client.delete(f"/contacts/{contact_id}", headers=self.headers_a)
+        self.assertEqual(self.client.delete(f"/contacts/{contact_id}", headers=self.headers_a).status_code, 403)
+        del_res = self.client.delete(f"/contacts/{contact_id}", headers=self.headers_a_admin)
         self.assertEqual(del_res.status_code, 200)
         self.assertIsNone(self.db.query(Contact).filter(Contact.id == contact_id).first())
 
@@ -258,7 +260,8 @@ class P0CompanyTenantIsolationTests(P0TenantTestBase):
         self.assertEqual(put_res.status_code, 200)
         self.assertEqual(put_res.json()["industry"], "SaaS")
 
-        del_res = self.client.delete(f"/companies/{company_id}", headers=self.headers_a)
+        self.assertEqual(self.client.delete(f"/companies/{company_id}", headers=self.headers_a).status_code, 403)
+        del_res = self.client.delete(f"/companies/{company_id}", headers=self.headers_a_admin)
         self.assertEqual(del_res.status_code, 200)
         self.assertIsNone(self.db.query(Company).filter(Company.id == company_id).first())
 
@@ -326,7 +329,8 @@ class P0DealTenantIsolationTests(P0TenantTestBase):
             self.client.put(f"/deals/{deal_id}", json={"title": "Updated Deal"}, headers=self.headers_a).json()["title"],
             "Updated Deal",
         )
-        self.assertEqual(self.client.delete(f"/deals/{deal_id}", headers=self.headers_a).status_code, 200)
+        self.assertEqual(self.client.delete(f"/deals/{deal_id}", headers=self.headers_a).status_code, 403)
+        self.assertEqual(self.client.delete(f"/deals/{deal_id}", headers=self.headers_a_admin).status_code, 200)
         self.assertIsNone(self.db.query(Deal).filter(Deal.id == deal_id).first())
 
     def test_deal_list_isolated_by_organization(self):
@@ -410,7 +414,8 @@ class P0TaskTenantIsolationTests(P0TenantTestBase):
             self.client.put(f"/tasks/{task_id}", json={"status": "DONE"}, headers=self.headers_a).json()["status"],
             "DONE",
         )
-        self.assertEqual(self.client.delete(f"/tasks/{task_id}", headers=self.headers_a).status_code, 200)
+        self.assertEqual(self.client.delete(f"/tasks/{task_id}", headers=self.headers_a).status_code, 403)
+        self.assertEqual(self.client.delete(f"/tasks/{task_id}", headers=self.headers_a_admin).status_code, 200)
         self.assertIsNone(self.db.query(Task).filter(Task.id == task_id).first())
 
     def test_task_list_isolated_by_organization(self):

@@ -81,6 +81,7 @@ export default function Header() {
     if (pathname.startsWith("/agents")) return { section: "AI Voice", current: "Agents" };
     if (pathname.startsWith("/agent-calls")) return { section: "AI Voice", current: "Call Logs" };
     if (pathname.startsWith("/demo-requests")) return { section: "Admin", current: "Demo Requests" };
+    if (pathname.startsWith("/billing")) return { section: "System", current: "Billing" };
     if (pathname.startsWith("/settings")) return { section: "System", current: "Settings" };
     return { section: "LeadVoix OS", current: "Overview" };
   };

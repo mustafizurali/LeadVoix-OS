@@ -5,6 +5,7 @@ import {
   LoginResponse,
   SignupRequest,
   SignupResponse,
+  User,
 } from "../types/auth.types";
 
 export const login = async (
@@ -39,6 +40,27 @@ export const resetPassword = async (
 ): Promise<{ message: string }> => {
   const response = await api.post(API_ENDPOINTS.AUTH.RESET_PASSWORD, {
     token,
+    new_password,
+  });
+  return response.data;
+};
+
+export const getMe = async (): Promise<User> => {
+  const response = await api.get(API_ENDPOINTS.AUTH.ME);
+  return response.data;
+};
+
+export const updateMe = async (name: string): Promise<User> => {
+  const response = await api.put(API_ENDPOINTS.AUTH.ME, { name });
+  return response.data;
+};
+
+export const changePassword = async (
+  current_password: string,
+  new_password: string
+): Promise<{ message: string }> => {
+  const response = await api.post(API_ENDPOINTS.AUTH.CHANGE_PASSWORD, {
+    current_password,
     new_password,
   });
   return response.data;

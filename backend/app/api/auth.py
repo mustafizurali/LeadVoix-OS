@@ -13,6 +13,8 @@ from backend.app.schemas.user import (
     UserCreate,
     UserLogin,
     UserResponse,
+    UserProfileUpdate,
+    ChangePasswordRequest,
     Token,
     ForgotPasswordRequest,
     ResetPasswordRequest,
@@ -23,11 +25,13 @@ from backend.app.services.user import (
     canonicalize_email,
     get_users_by_canonical_email,
 )
+from backend.app.utils.dependencies import get_current_user
 from backend.app.utils.security import (
     create_access_token,
     create_password_reset_token,
     hash_password,
     is_valid_password_fingerprint,
+    verify_password,
     verify_password_reset_token,
 )
 
@@ -269,3 +273,36 @@ def reset_password(
         )
 
     return {"message": "Password has been reset successfully. You can now sign in."}
+
+
+@router.get("/me", response_model=UserResponse)
+def get_me(current_user: User = Depends(get_current_user)):
+    return current_user
+
+
+@router.put("/me", response_model=UserResponse)
+def update_me(
+    payload: UserProfileUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    cleaned_name = payload.name.strip()
+    if not cleaned_name:
+        raise HTTPException(status_code=400, detail="Name cannot be blank")
+    current_user.name = cleaned_name
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+
+
+@router.post("/change-password")
+def change_password(
+    payload: ChangePasswordRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if not verify_password(payload.current_password, current_user.hashed_password):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    current_user.hashed_password = hash_password(payload.new_password)
+    db.commit()
+    return {"message": "Password updated successfully"}

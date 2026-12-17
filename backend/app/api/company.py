@@ -17,7 +17,7 @@ from backend.app.services.company import (
     delete_company,
 )
 from backend.app.services.contact import get_company_contacts
-from backend.app.utils.dependencies import get_current_user
+from backend.app.utils.dependencies import get_current_user, get_current_org_admin_user
 
 router = APIRouter(
     prefix="/companies",
@@ -105,7 +105,7 @@ def edit_company(
 def remove_company(
     company_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_org_admin_user),
 ):
     return delete_company(
         db,

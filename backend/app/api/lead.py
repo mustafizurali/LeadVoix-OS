@@ -21,7 +21,7 @@ from backend.app.services.lead import (
     convert_lead,
 )
 
-from backend.app.utils.dependencies import get_current_user
+from backend.app.utils.dependencies import get_current_user, get_current_org_admin_user
 
 
 router = APIRouter(
@@ -148,7 +148,7 @@ def edit_lead(
 def remove_lead(
     lead_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_org_admin_user),
 ):
     return delete_lead(
         db=db,

@@ -36,6 +36,8 @@ def initiate_voice_call(
 
         agent_call.provider_call_id = result["provider_call_id"]
         agent_call.status = result["status"]
+        if isinstance(provider, MockVoiceProvider) and not agent_call.started_at:
+            agent_call.started_at = datetime.now(timezone.utc)
 
         db.commit()
         db.refresh(agent_call)

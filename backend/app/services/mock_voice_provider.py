@@ -13,9 +13,10 @@ class MockVoiceProvider(VoiceProvider):
         call_id: Optional[int] = None,
     ) -> Dict[str, Any]:
 
+        call_part = f"call_{call_id}_" if call_id is not None else ""
         provider_call_id = (
             f"mock_agent_{agent_id}_"
-            f"{to_number[-4:]}"
+            f"{call_part}{to_number[-4:]}"
         )
 
         return {
