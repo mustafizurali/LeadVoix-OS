@@ -20,6 +20,7 @@ import {
   analyzeAgentCall,
   createAgentCall,
   getAgentCalls,
+  getAgentCallTranscripts,
   initiateAgentCall,
 } from "../api/agentCallApi";
 
@@ -111,6 +112,23 @@ export default function AgentCallList({ agentId }: AgentCallListProps) {
       }
     },
   });
+
+  const hasInlineTranscript = Boolean(selectedCall?.transcript && selectedCall.transcript.trim());
+
+  const {
+    data: fetchedTranscripts = [],
+    isLoading: isLoadingTranscripts,
+    isError: isTranscriptError,
+  } = useQuery({
+    queryKey: ["agent-call-transcripts", agentId, selectedCall?.id],
+    queryFn: () => getAgentCallTranscripts(agentId, Number(selectedCall?.id)),
+    enabled: Boolean(agentId && selectedCall?.id && !hasInlineTranscript),
+  });
+
+  const usableTranscriptRows = fetchedTranscripts.filter((row) =>
+    Boolean(row.message && row.message.trim())
+  );
+  const hasValidTranscript = hasInlineTranscript || usableTranscriptRows.length > 0;
 
   const analyzeMutation = useMutation({
     mutationFn: (callId: number) => analyzeAgentCall(agentId, callId),
@@ -443,8 +461,27 @@ export default function AgentCallList({ agentId }: AgentCallListProps) {
                   </h3>
                 </div>
                 <div className="max-h-60 overflow-y-auto rounded-xl border border-[#273449] bg-[#0E1528] p-4 font-mono text-xs leading-relaxed text-[#F5F7FC]">
-                  {selectedCall.transcript ? (
+                  {hasInlineTranscript ? (
                     <p className="whitespace-pre-wrap">{selectedCall.transcript}</p>
+                  ) : isLoadingTranscripts ? (
+                    <p className="text-[#94A3B8]">Loading transcript...</p>
+                  ) : isTranscriptError ? (
+                    <p className="text-rose-400">
+                      Unable to load transcript for this session.
+                    </p>
+                  ) : usableTranscriptRows.length > 0 ? (
+                    <div className="space-y-2.5">
+                      {usableTranscriptRows.map((entry) => (
+                        <div key={entry.id}>
+                          <span className="font-semibold capitalize text-[#24C8D8]">
+                            {entry.speaker}:{" "}
+                          </span>
+                          <span className="whitespace-pre-wrap text-[#F5F7FC]">
+                            {entry.message}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   ) : (
                     <p className="text-[#94A3B8]">
                       No transcript recorded for this session.
@@ -466,12 +503,21 @@ export default function AgentCallList({ agentId }: AgentCallListProps) {
                     <p className="mt-1 text-xs text-[#94A3B8]">
                       Extract prospect sentiment, lead qualification score, objections, and deal recommendations.
                     </p>
+                    {!isLoadingTranscripts && !hasValidTranscript && (
+                      <p className="mt-1.5 text-xs text-amber-300">
+                        Transcript required before running AI analysis.
+                      </p>
+                    )}
                   </div>
 
                   <PrimaryButton
                     size="sm"
-                    onClick={handleAnalyzeCall}
+                    onClick={() => {
+                      if (!hasValidTranscript) return;
+                      handleAnalyzeCall();
+                    }}
                     loading={analyzeMutation.isPending}
+                    disabled={!hasValidTranscript || isLoadingTranscripts}
                   >
                     <Sparkles className="h-3.5 w-3.5" />
                     Analyze Session

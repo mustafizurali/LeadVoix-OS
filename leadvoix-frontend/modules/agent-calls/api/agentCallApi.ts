@@ -5,6 +5,7 @@ import {
   AgentCallCreate,
   AgentCallListResponse,
   AgentCallIntelligence,
+  AgentCallTranscript,
 } from "../types/agentCall.types";
 
 /**
@@ -107,6 +108,20 @@ export const getLeadCalls = async (
 ) => {
   const response = await api.get(
     `/leads/${leadId}/calls`
+  );
+
+  return response.data;
+};
+
+/**
+ * Get dialogue transcript lines for a specific agent call
+ */
+export const getAgentCallTranscripts = async (
+  agentId: number,
+  callId: number
+): Promise<AgentCallTranscript[]> => {
+  const response = await api.get(
+    `/agents/${agentId}/calls/${callId}/transcripts`
   );
 
   return response.data;
