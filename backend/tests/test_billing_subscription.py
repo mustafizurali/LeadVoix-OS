@@ -212,3 +212,167 @@ class BillingAndSubscriptionTests(P0TenantTestBase):
                 headers=self.headers_a,
             )
         self.assertEqual(exp_res.status_code, 403)
+
+    def test_checkout_create_fields_and_verify_payment_security(self):
+        key_id = "rzp_test_public_key_123"
+        key_secret = "rzp_test_secret_never_exposed"
+        webhook_secret = "rzp_webhook_secret_never_exposed"
+
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "RAZORPAY_KEY_ID": key_id,
+                    "RAZORPAY_KEY_SECRET": key_secret,
+                    "RAZORPAY_WEBHOOK_SECRET": webhook_secret,
+                },
+                clear=False,
+            ),
+            patch(
+                "backend.app.api.subscription.create_razorpay_subscription",
+                return_value={
+                    "id": "sub_rzp_checkout_1",
+                    "status": "created",
+                    "short_url": "https://rzp.io/i/test_checkout_1",
+                },
+            ),
+        ):
+            create_res = self.client.post("/subscriptions/create?plan=growth", headers=self.headers_a_admin)
+
+        self.assertEqual(create_res.status_code, 200)
+        create_body = create_res.json()
+        self.assertEqual(create_body["razorpay_key_id"], key_id)
+        self.assertEqual(create_body["short_url"], "https://rzp.io/i/test_checkout_1")
+        self.assertNotIn(key_secret, json.dumps(create_body))
+        self.assertNotIn(webhook_secret, json.dumps(create_body))
+
+        payment_id = "pay_rzp_12345"
+        sub_id = "sub_rzp_checkout_1"
+        valid_sig = hmac.new(
+            key_secret.encode("utf-8"),
+            f"{payment_id}|{sub_id}".encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+
+        # Member (non-admin/non-owner) rejected with 403
+        self.assertEqual(
+            self.client.post(
+                "/subscriptions/verify-payment",
+                json={
+                    "razorpay_payment_id": payment_id,
+                    "razorpay_subscription_id": sub_id,
+                    "razorpay_signature": valid_sig,
+                },
+                headers=self.headers_a,
+            ).status_code,
+            403,
+        )
+
+        # Cross-tenant Org B admin rejected with 404
+        with patch.dict(os.environ, {"RAZORPAY_KEY_SECRET": key_secret}, clear=False):
+            self.assertEqual(
+                self.client.post(
+                    "/subscriptions/verify-payment",
+                    json={
+                        "razorpay_payment_id": payment_id,
+                        "razorpay_subscription_id": sub_id,
+                        "razorpay_signature": valid_sig,
+                    },
+                    headers=self.headers_b,
+                ).status_code,
+                404,
+            )
+
+        # Missing RAZORPAY_KEY_SECRET fails closed with 500
+        with patch.dict(os.environ, {"RAZORPAY_KEY_SECRET": ""}, clear=False):
+            self.assertEqual(
+                self.client.post(
+                    "/subscriptions/verify-payment",
+                    json={
+                        "razorpay_payment_id": payment_id,
+                        "razorpay_subscription_id": sub_id,
+                        "razorpay_signature": valid_sig,
+                    },
+                    headers=self.headers_a_admin,
+                ).status_code,
+                500,
+            )
+
+        # Invalid signature rejected with 403
+        with patch.dict(os.environ, {"RAZORPAY_KEY_SECRET": key_secret}, clear=False):
+            self.assertEqual(
+                self.client.post(
+                    "/subscriptions/verify-payment",
+                    json={
+                        "razorpay_payment_id": payment_id,
+                        "razorpay_subscription_id": sub_id,
+                        "razorpay_signature": "tampered_signature",
+                    },
+                    headers=self.headers_a_admin,
+                ).status_code,
+                403,
+            )
+
+            # Valid signature activates subscription & syncs Organization.plan
+            ok_res = self.client.post(
+                "/subscriptions/verify-payment",
+                json={
+                    "razorpay_payment_id": payment_id,
+                    "razorpay_subscription_id": sub_id,
+                    "razorpay_signature": valid_sig,
+                },
+                headers=self.headers_a_admin,
+            )
+            self.assertEqual(ok_res.status_code, 200)
+            self.assertEqual(ok_res.json()["status"], "verified")
+            self.assertEqual(ok_res.json()["subscription"]["status"], "active")
+            self.db.expire_all()
+            self.assertEqual(self.db.query(Subscription).filter(Subscription.provider_subscription_id == sub_id).first().status, "active")
+
+            # Duplicate confirmation returns duplicate safely
+            dup_res = self.client.post(
+                "/subscriptions/verify-payment",
+                json={
+                    "razorpay_payment_id": payment_id,
+                    "razorpay_subscription_id": sub_id,
+                    "razorpay_signature": valid_sig,
+                },
+                headers=self.headers_a_admin,
+            )
+            self.assertEqual(dup_res.status_code, 200)
+            self.assertEqual(dup_res.json()["status"], "duplicate")
+
+    def test_verify_payment_rejects_terminal_and_halted_statuses_with_409(self):
+        key_secret = "rzp_test_secret_409"
+        payment_id = "pay_rzp_409"
+
+        for blocked_status in ("cancelled", "expired", "halted"):
+            with self.subTest(status=blocked_status):
+                sub_id = f"sub_rzp_{blocked_status}"
+                sub = Subscription(
+                    organization_id=self.org_a.id,
+                    provider="razorpay",
+                    provider_subscription_id=sub_id,
+                    plan="growth",
+                    status=blocked_status,
+                )
+                self.db.add(sub)
+                self.db.commit()
+
+                sig = hmac.new(
+                    key_secret.encode("utf-8"),
+                    f"{payment_id}|{sub_id}".encode("utf-8"),
+                    hashlib.sha256,
+                ).hexdigest()
+
+                with patch.dict(os.environ, {"RAZORPAY_KEY_SECRET": key_secret}, clear=False):
+                    res = self.client.post(
+                        "/subscriptions/verify-payment",
+                        json={
+                            "razorpay_payment_id": payment_id,
+                            "razorpay_subscription_id": sub_id,
+                            "razorpay_signature": sig,
+                        },
+                        headers=self.headers_a_admin,
+                    )
+                self.assertEqual(res.status_code, 409)

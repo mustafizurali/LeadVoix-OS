@@ -9,8 +9,11 @@ import { DangerButton, PageContainer, PageHeader, PrimaryButton, StatusBadge } f
 import {
   cancelSubscription,
   createSubscription,
+  CreateSubscriptionResponse,
   getCurrentSubscription,
   getSubscriptionHistory,
+  verifySubscriptionPayment,
+  VerifyPaymentPayload,
 } from "@/modules/billing/api/billingApi";
 import { getErrorMessage } from "@/lib/api/errors";
 import { useAuthStore } from "@/modules/auth/store/authStore";
@@ -27,6 +30,55 @@ const PLANS: Array<{
   { key: "scale", label: "Scale", price: "$699/mo", agents: "10 active agents", minutes: "2,500 min/mo" },
 ];
 
+interface RazorpayInstance {
+  open: () => void;
+  on: (event: string, handler: (response: { error?: { description?: string } }) => void) => void;
+}
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => RazorpayInstance;
+  }
+}
+
+function loadRazorpayCheckoutScript(): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  if (window.Razorpay) return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+    );
+    if (existing) {
+      if (existing.dataset.rzpState === "loaded") {
+        resolve(Boolean(window.Razorpay));
+        return;
+      }
+      if (existing.dataset.rzpState === "loading") {
+        existing.addEventListener("load", () => resolve(Boolean(window.Razorpay)), { once: true });
+        existing.addEventListener("error", () => resolve(false), { once: true });
+        return;
+      }
+      existing.remove();
+    }
+
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.dataset.rzpState = "loading";
+    script.onload = () => {
+      script.dataset.rzpState = "loaded";
+      resolve(Boolean(window.Razorpay));
+    };
+    script.onerror = () => {
+      script.dataset.rzpState = "failed";
+      script.remove();
+      resolve(false);
+    };
+    document.body.appendChild(script);
+  });
+}
+
 export default function BillingPage() {
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
@@ -34,6 +86,8 @@ export default function BillingPage() {
 
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const [fallbackCheckoutUrl, setFallbackCheckoutUrl] = useState<string | null>(null);
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
 
   const {
     data: current,
@@ -50,17 +104,88 @@ export default function BillingPage() {
     queryFn: getSubscriptionHistory,
   });
 
-  const subscribeMutation = useMutation({
-    mutationFn: (plan: "starter" | "growth" | "scale") => createSubscription(plan),
+  const verifyMutation = useMutation({
+    mutationFn: (payload: VerifyPaymentPayload) => verifySubscriptionPayment(payload),
     onSuccess: (res) => {
+      setIsCheckoutOpen(false);
+      setFallbackCheckoutUrl(null);
       setErrorMessage("");
-      setStatusMessage(
-        `Subscription created (${res.plan.toUpperCase()}, status: ${res.status}). Complete Razorpay checkout to activate.`
-      );
+      setStatusMessage(res.detail || "Subscription verified and activated.");
       queryClient.invalidateQueries({ queryKey: ["subscription-current"] });
       queryClient.invalidateQueries({ queryKey: ["subscription-history"] });
     },
     onError: (err) => {
+      setIsCheckoutOpen(false);
+      setStatusMessage("");
+      setErrorMessage(getErrorMessage(err, "Payment verification failed."));
+    },
+  });
+
+  const launchRazorpayCheckout = async (res: CreateSubscriptionResponse) => {
+    setFallbackCheckoutUrl(null);
+    if (!res.razorpay_key_id || !res.razorpay_subscription_id) {
+      if (res.short_url) {
+        setFallbackCheckoutUrl(res.short_url);
+        setStatusMessage("Subscription created. Complete payment using the Razorpay checkout link below.");
+      } else {
+        setStatusMessage(
+          `Subscription created (${res.plan.toUpperCase()}, status: ${res.status}). Complete Razorpay checkout to activate.`
+        );
+      }
+      return;
+    }
+
+    const loaded = await loadRazorpayCheckoutScript();
+    if (!loaded || !window.Razorpay) {
+      if (res.short_url) {
+        setFallbackCheckoutUrl(res.short_url);
+        setErrorMessage("Razorpay Checkout SDK could not load. Use the hosted checkout link below.");
+      } else {
+        setErrorMessage("Unable to load Razorpay Checkout SDK. Please try again.");
+      }
+      return;
+    }
+
+    setIsCheckoutOpen(true);
+    const rzp = new window.Razorpay({
+      key: res.razorpay_key_id,
+      subscription_id: res.razorpay_subscription_id,
+      name: "LeadVoix OS",
+      description: `${res.plan.toUpperCase()} Plan Subscription`,
+      prefill: {
+        name: user?.name || "",
+        email: user?.email || "",
+      },
+      handler: (paymentResponse: VerifyPaymentPayload) => {
+        verifyMutation.mutate(paymentResponse);
+      },
+      modal: {
+        ondismiss: () => {
+          setIsCheckoutOpen(false);
+          setStatusMessage("Checkout closed before payment completion.");
+        },
+      },
+    });
+
+    rzp.on("payment.failed", (failure) => {
+      setIsCheckoutOpen(false);
+      setStatusMessage("");
+      setErrorMessage(failure?.error?.description || "Razorpay payment failed. Please try again.");
+    });
+
+    rzp.open();
+  };
+
+  const subscribeMutation = useMutation({
+    mutationFn: (plan: "starter" | "growth" | "scale") => createSubscription(plan),
+    onSuccess: async (res) => {
+      setErrorMessage("");
+      queryClient.invalidateQueries({ queryKey: ["subscription-current"] });
+      queryClient.invalidateQueries({ queryKey: ["subscription-history"] });
+      await launchRazorpayCheckout(res);
+    },
+    onError: (err) => {
+      setIsCheckoutOpen(false);
       setStatusMessage("");
       setErrorMessage(getErrorMessage(err, "Failed to initiate subscription."));
     },
@@ -100,6 +225,20 @@ export default function BillingPage() {
           <div className="flex items-center gap-2.5 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             <span>{statusMessage}</span>
+          </div>
+        )}
+
+        {fallbackCheckoutUrl && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#24C8D8]/30 bg-[#24C8D8]/10 px-4 py-3 text-xs text-[#F5F7FC]">
+            <span>Continue payment on Razorpay&apos;s hosted checkout page:</span>
+            <a
+              href={fallbackCheckoutUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-lg bg-[#7657F6] px-3 py-1.5 font-semibold text-white hover:bg-[#6846ed]"
+            >
+              Open Razorpay Checkout
+            </a>
           </div>
         )}
 
@@ -209,7 +348,10 @@ export default function BillingPage() {
               <h2 className="text-base font-bold text-[#F5F7FC]">Available Plans</h2>
               <div className="grid gap-4 md:grid-cols-3">
                 {PLANS.map((plan) => {
-                  const isCurrent = current.plan === plan.key;
+                  const isCurrent =
+                    current.plan === plan.key &&
+                    current.subscription?.status === "active" &&
+                    !current.is_expired;
                   return (
                     <div
                       key={plan.key}
@@ -227,10 +369,15 @@ export default function BillingPage() {
                         {canManageBilling ? (
                           <PrimaryButton
                             onClick={() => subscribeMutation.mutate(plan.key)}
-                            disabled={subscribeMutation.isPending || isCurrent}
+                            disabled={
+                              subscribeMutation.isPending ||
+                              verifyMutation.isPending ||
+                              isCheckoutOpen ||
+                              isCurrent
+                            }
                             className="w-full justify-center"
                           >
-                            {subscribeMutation.isPending ? (
+                            {subscribeMutation.isPending || verifyMutation.isPending ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
                             ) : isCurrent ? (
                               "Current Plan"

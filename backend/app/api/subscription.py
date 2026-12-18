@@ -1,7 +1,8 @@
+import os
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend.app.db.database import get_db
@@ -11,6 +12,7 @@ from backend.app.schemas.subscription import SubscriptionResponse
 from backend.app.services.subscription import (
     PLAN_CONFIG,
     cancel_razorpay_subscription,
+    confirm_subscription_payment,
     create_razorpay_subscription,
     get_organization_usage,
     process_razorpay_webhook_event,
@@ -27,6 +29,12 @@ router = APIRouter(
 
 class CancelSubscriptionRequest(BaseModel):
     cancel_at_period_end: bool = True
+
+
+class VerifyPaymentRequest(BaseModel):
+    razorpay_payment_id: str = Field(..., min_length=1)
+    razorpay_subscription_id: str = Field(..., min_length=1)
+    razorpay_signature: str = Field(..., min_length=1)
 
 
 @router.get("/plans")
@@ -123,8 +131,30 @@ def create_subscription(
     return {
         "subscription_id": subscription.id,
         "razorpay_subscription_id": subscription.provider_subscription_id,
+        "razorpay_key_id": os.getenv("RAZORPAY_KEY_ID", "").strip() or None,
+        "short_url": razorpay_subscription.get("short_url"),
         "plan": subscription.plan,
         "status": subscription.status,
+    }
+
+
+@router.post("/verify-payment")
+def verify_payment(
+    payload: VerifyPaymentRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_org_admin_user),
+):
+    result = confirm_subscription_payment(
+        db=db,
+        organization_id=current_user.organization_id,
+        razorpay_payment_id=payload.razorpay_payment_id,
+        razorpay_subscription_id=payload.razorpay_subscription_id,
+        razorpay_signature=payload.razorpay_signature,
+    )
+    return {
+        "status": result["status"],
+        "detail": result["detail"],
+        "subscription": SubscriptionResponse.model_validate(result["subscription"]),
     }
 
 

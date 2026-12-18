@@ -40,17 +40,38 @@ export const getSubscriptionHistory = async (): Promise<SubscriptionRecord[]> =>
   return response.data;
 };
 
-export const createSubscription = async (
-  plan: "starter" | "growth" | "scale"
-): Promise<{
+export interface CreateSubscriptionResponse {
   subscription_id: number;
   razorpay_subscription_id: string | null;
+  razorpay_key_id: string | null;
+  short_url: string | null;
   plan: string;
   status: string;
-}> => {
+}
+
+export interface VerifyPaymentPayload {
+  razorpay_payment_id: string;
+  razorpay_subscription_id: string;
+  razorpay_signature: string;
+}
+
+export const createSubscription = async (
+  plan: "starter" | "growth" | "scale"
+): Promise<CreateSubscriptionResponse> => {
   const response = await api.post("/subscriptions/create", null, {
     params: { plan },
   });
+  return response.data;
+};
+
+export const verifySubscriptionPayment = async (
+  payload: VerifyPaymentPayload
+): Promise<{
+  status: string;
+  detail: string;
+  subscription: SubscriptionRecord;
+}> => {
+  const response = await api.post("/subscriptions/verify-payment", payload);
   return response.data;
 };
 

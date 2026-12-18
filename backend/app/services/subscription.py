@@ -123,6 +123,81 @@ def verify_razorpay_webhook_signature(raw_body: bytes, signature: str) -> bool:
     return hmac.compare_digest(expected, signature.strip())
 
 
+def verify_razorpay_payment_signature(
+    razorpay_payment_id: str,
+    razorpay_subscription_id: str,
+    razorpay_signature: str,
+) -> bool:
+    secret = os.getenv("RAZORPAY_KEY_SECRET", "").strip()
+    if not secret:
+        raise ValueError("Razorpay credentials are not configured")
+    if not razorpay_payment_id or not razorpay_subscription_id or not razorpay_signature:
+        return False
+    message = f"{razorpay_payment_id.strip()}|{razorpay_subscription_id.strip()}".encode("utf-8")
+    expected = hmac.new(
+        secret.encode("utf-8"),
+        message,
+        hashlib.sha256,
+    ).hexdigest()
+    return hmac.compare_digest(expected, razorpay_signature.strip())
+
+
+def confirm_subscription_payment(
+    db: Session,
+    organization_id: int,
+    razorpay_payment_id: str,
+    razorpay_subscription_id: str,
+    razorpay_signature: str,
+) -> Dict[str, Any]:
+    subscription = (
+        db.query(Subscription)
+        .filter(
+            Subscription.organization_id == organization_id,
+            Subscription.provider_subscription_id == razorpay_subscription_id.strip(),
+        )
+        .first()
+    )
+    if not subscription:
+        raise HTTPException(status_code=404, detail="Subscription not found")
+
+    try:
+        is_valid = verify_razorpay_payment_signature(
+            razorpay_payment_id=razorpay_payment_id,
+            razorpay_subscription_id=subscription.provider_subscription_id or "",
+            razorpay_signature=razorpay_signature,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    if not is_valid:
+        raise HTTPException(status_code=403, detail="Invalid Razorpay payment signature")
+
+    if subscription.status == "active":
+        return {
+            "status": "duplicate",
+            "subscription": subscription,
+            "detail": "Subscription payment already confirmed",
+        }
+
+    if subscription.status in ("cancelled", "expired", "halted"):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Subscription cannot be activated from '{subscription.status}' state",
+        )
+
+    subscription.status = "active"
+    subscription.cancel_at_period_end = False
+    _sync_org_plan(db, subscription.organization_id, subscription.plan)
+    db.commit()
+    db.refresh(subscription)
+
+    return {
+        "status": "verified",
+        "subscription": subscription,
+        "detail": "Subscription payment verified and activated",
+    }
+
+
 def _from_unix_ts(ts: Any) -> Optional[datetime]:
     if isinstance(ts, (int, float)) and ts > 0:
         return datetime.fromtimestamp(ts, tz=timezone.utc)
