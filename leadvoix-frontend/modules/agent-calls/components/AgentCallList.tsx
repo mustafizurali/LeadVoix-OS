@@ -288,7 +288,17 @@ export default function AgentCallList({ agentId }: AgentCallListProps) {
             {calls.map((call) => (
               <div
                 key={call.id}
-                className="p-6 transition hover:bg-[#1E293B]/30"
+                role="button"
+                tabIndex={0}
+                aria-label={`View details for call #${call.id}`}
+                onClick={() => handleViewDetails(call)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    handleViewDetails(call);
+                  }
+                }}
+                className="cursor-pointer p-6 transition hover:bg-[#1E293B]/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#24C8D8]"
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
@@ -340,6 +350,8 @@ export default function AgentCallList({ agentId }: AgentCallListProps) {
                         href={call.recording_url}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={(event) => event.stopPropagation()}
+                        onKeyDown={(event) => event.stopPropagation()}
                         className="inline-flex items-center gap-1 rounded border border-[#273449] bg-[#151D32] px-2.5 py-1 text-xs font-medium text-[#24C8D8] transition hover:bg-[#273449]"
                       >
                         <Volume2 className="h-3 w-3" />
@@ -348,7 +360,22 @@ export default function AgentCallList({ agentId }: AgentCallListProps) {
                     )}
                     <SecondaryButton
                       size="sm"
-                      onClick={() => handleViewDetails(call)}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        handleViewDetails(call);
+                      }}
+                      onKeyDown={(event) => event.stopPropagation()}
+                    >
+                      <FileText className="h-3.5 w-3.5 text-[#24C8D8]" />
+                      View Details
+                    </SecondaryButton>
+                    <SecondaryButton
+                      size="sm"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        handleViewDetails(call);
+                      }}
+                      onKeyDown={(event) => event.stopPropagation()}
                     >
                       <Sparkles className="h-3.5 w-3.5 text-[#7657F6]" />
                       Intelligence
