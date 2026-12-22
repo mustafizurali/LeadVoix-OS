@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import {
   Menu,
@@ -21,6 +22,7 @@ import { useBackendHealth } from "@/lib/hooks/useBackendHealth";
 
 export default function Header() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const pathname = usePathname();
   const { toggleMobile } = useSidebar();
 
@@ -65,6 +67,7 @@ export default function Header() {
   }, []);
 
   const handleLogout = () => {
+    queryClient.clear();
     logout();
     router.replace("/login");
   };

@@ -30,16 +30,22 @@ export default function LoginForm() {
   const isRegistered = searchParams?.get("registered") === "true";
   const redirectParam = searchParams?.get("redirect");
 
-  const { isAuthenticated, isHydrated } = useAuthStore();
+  const { isAuthenticated, isHydrated, user } = useAuthStore();
   const loginMutation = useLogin();
 
-  // Redirect authenticated users safely once store hydration completes
+  // Redirect authenticated users safely once store hydration completes with a valid user profile
   useEffect(() => {
-    if (isHydrated && isAuthenticated) {
+    if (
+      isHydrated &&
+      isAuthenticated &&
+      user !== null &&
+      !loginMutation.isPending &&
+      !loginMutation.isError
+    ) {
       const target = getSafeRedirectUrl(redirectParam, "/dashboard");
       router.replace(target);
     }
-  }, [isHydrated, isAuthenticated, router, redirectParam]);
+  }, [isHydrated, isAuthenticated, user, loginMutation.isPending, loginMutation.isError, router, redirectParam]);
 
   const {
     register,
