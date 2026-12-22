@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   PhoneCall,
   PhoneOutgoing,
@@ -19,6 +19,7 @@ import {
 import {
   analyzeAgentCall,
   createAgentCall,
+  getAgentCallIntelligence,
   getAgentCalls,
   getAgentCallTranscripts,
   initiateAgentCall,
@@ -49,16 +50,12 @@ function formatCallDuration(seconds: number | null | undefined): string {
 }
 
 export default function AgentCallList({ agentId }: AgentCallListProps) {
+  const queryClient = useQueryClient();
   const [selectedCall, setSelectedCall] = useState<AgentCall | null>(null);
-  const [intelligence, setIntelligence] = useState<AgentCallIntelligence | null>(null);
 
   const [phoneNumber, setPhoneNumber] = useState("");
   const [callError, setCallError] = useState<string | null>(null);
   const [callSuccess, setCallSuccess] = useState<string | null>(null);
-
-  const [intelligenceByCall, setIntelligenceByCall] = useState<
-    Record<number, AgentCallIntelligence>
-  >({});
 
   const {
     data: calls,
@@ -130,14 +127,34 @@ export default function AgentCallList({ agentId }: AgentCallListProps) {
   );
   const hasValidTranscript = hasInlineTranscript || usableTranscriptRows.length > 0;
 
+  const {
+    data: intelligence = null,
+    isLoading: isLoadingIntelligence,
+    isError: isIntelligenceError,
+  } = useQuery<AgentCallIntelligence | null>({
+    queryKey: ["agent-call-intelligence", agentId, selectedCall?.id],
+    queryFn: async () => {
+      try {
+        return await getAgentCallIntelligence(agentId, Number(selectedCall?.id));
+      } catch (err) {
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (status === 404) {
+          return null;
+        }
+        throw err;
+      }
+    },
+    enabled: Boolean(agentId && selectedCall?.id),
+    retry: false,
+  });
+
   const analyzeMutation = useMutation({
     mutationFn: (callId: number) => analyzeAgentCall(agentId, callId),
     onSuccess: (data) => {
-      setIntelligence(data);
-      setIntelligenceByCall((prev) => ({
-        ...prev,
-        [data.agent_call_id]: data,
-      }));
+      queryClient.setQueryData(
+        ["agent-call-intelligence", agentId, data.agent_call_id],
+        data
+      );
     },
     onError: (error) => {
       console.error("Call intelligence analysis failed:", error);
@@ -146,7 +163,6 @@ export default function AgentCallList({ agentId }: AgentCallListProps) {
 
   const handleViewDetails = (call: AgentCall) => {
     setSelectedCall(call);
-    setIntelligence(intelligenceByCall[call.id] ?? null);
     analyzeMutation.reset();
   };
 
@@ -177,7 +193,6 @@ export default function AgentCallList({ agentId }: AgentCallListProps) {
 
   const closeDetails = () => {
     setSelectedCall(null);
-    setIntelligence(null);
     analyzeMutation.reset();
   };
 
@@ -524,15 +539,30 @@ export default function AgentCallList({ agentId }: AgentCallListProps) {
                     <div className="flex items-center gap-2">
                       <Sparkles className="h-4 w-4 text-[#24C8D8]" />
                       <h3 className="text-sm font-semibold text-[#F5F7FC]">
-                        AI Call Intelligence
+                        Rule-Based Call Intelligence
                       </h3>
                     </div>
                     <p className="mt-1 text-xs text-[#94A3B8]">
-                      Extract prospect sentiment, lead qualification score, objections, and deal recommendations.
+                      Extract prospect sentiment, lead qualification score, objections, and deal recommendations using deterministic keyword analysis.
                     </p>
                     {!isLoadingTranscripts && !hasValidTranscript && (
                       <p className="mt-1.5 text-xs text-amber-300">
-                        Transcript required before running AI analysis.
+                        Transcript required before running analysis.
+                      </p>
+                    )}
+                    {isLoadingIntelligence && (
+                      <p className="mt-1.5 text-xs text-[#94A3B8]">
+                        Loading saved analysis...
+                      </p>
+                    )}
+                    {!isLoadingIntelligence && !isIntelligenceError && !intelligence && (
+                      <p className="mt-1.5 text-xs text-[#94A3B8]">
+                        Analysis not yet available
+                      </p>
+                    )}
+                    {isIntelligenceError && (
+                      <p className="mt-1.5 text-xs text-rose-400">
+                        Unable to load saved analysis for this session.
                       </p>
                     )}
                   </div>
