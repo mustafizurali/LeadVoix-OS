@@ -24,7 +24,7 @@ export default function HomePage() {
   return (
     <main className="min-h-screen overflow-x-hidden bg-[#070A12] text-[#F5F7FC] selection:bg-[#7657F6]/30 font-sans">
       {/* Subtle architectural ambient lighting */}
-      <div className="pointer-events-none fixed inset-0 -z-0">
+      <div className="pointer-events-none fixed inset-0 -z-0 overflow-hidden">
         <div className="absolute left-1/2 top-[-250px] h-[600px] w-[950px] -translate-x-1/2 rounded-full bg-[#7657F6]/10 blur-[160px]" />
         <div className="absolute right-[-150px] top-[450px] h-[500px] w-[500px] rounded-full bg-[#24C8D8]/5 blur-[150px]" />
         <div className="absolute left-[-150px] top-[1400px] h-[600px] w-[600px] rounded-full bg-[#7657F6]/5 blur-[170px]" />

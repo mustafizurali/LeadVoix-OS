@@ -146,7 +146,7 @@ export default function InteractiveWorkflowEngine() {
               key={step.number}
               type="button"
               onClick={() => setActiveStep(idx)}
-              className={`rounded-xl border p-3.5 text-left transition-all duration-200 flex flex-col justify-between ${
+              className={`min-w-0 rounded-xl border p-3.5 text-left transition-all duration-200 flex flex-col justify-between ${
                 isSelected
                   ? "border-[#7657F6] bg-[#151D32] shadow-lg"
                   : "border-white/10 bg-[#0E1424]/60 hover:bg-[#0E1424] hover:border-white/20"
@@ -161,7 +161,7 @@ export default function InteractiveWorkflowEngine() {
                   className="h-4 w-4"
                 />
               </div>
-              <div className="mt-2.5">
+              <div className="mt-2.5 min-w-0 w-full">
                 <div className="text-xs font-bold text-white truncate">{step.title}</div>
                 <div className="text-[10px] text-slate-400 font-mono mt-0.5 truncate">{step.timing}</div>
               </div>

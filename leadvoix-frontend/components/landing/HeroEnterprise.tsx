@@ -16,16 +16,16 @@ export default function HeroEnterprise() {
   return (
     <section className="relative z-10 overflow-hidden px-5 pt-8 pb-14 sm:pt-14 sm:pb-18 lg:px-8 lg:pt-16 lg:pb-20">
       <div className="mx-auto max-w-7xl">
-        <div className="grid gap-8 lg:gap-10 xl:gap-12 lg:grid-cols-[1fr_1.14fr] lg:items-center">
+        <div className="grid grid-cols-1 gap-8 lg:gap-10 xl:gap-12 lg:grid-cols-[1fr_1.14fr] lg:items-center">
 
           {/* ========================================================= */}
           {/* LEFT COLUMN: Narrative, Trial & CTAs                      */}
           {/* ========================================================= */}
-          <div className="flex flex-col items-start text-left w-full">
+          <div className="flex min-w-0 flex-col items-start text-left w-full">
             {/* Architectural Eyebrow Tag */}
-            <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-[#24C8D8]/30 bg-[#24C8D8]/10 px-3.5 py-1 font-mono text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] text-[#24C8D8]">
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#24C8D8] animate-pulse" />
-              <span className="truncate">AUTOMATED RECEPTIONIST // INCOMING ENQUIRY HANDLING</span>
+            <div className="inline-flex max-w-full items-start sm:items-center gap-2 rounded-2xl sm:rounded-full border border-[#24C8D8]/30 bg-[#24C8D8]/10 px-3.5 py-1.5 sm:py-1 font-mono text-[10px] sm:text-[11px] font-semibold uppercase leading-snug tracking-[0.1em] sm:tracking-[0.14em] text-[#24C8D8]">
+              <span className="mt-1 sm:mt-0 h-1.5 w-1.5 shrink-0 rounded-full bg-[#24C8D8] animate-pulse" />
+              <span className="min-w-0 break-words">AUTOMATED RECEPTIONIST // INCOMING ENQUIRY HANDLING</span>
             </div>
 
             {/* Oversized Editorial Headline */}
@@ -88,7 +88,7 @@ export default function HeroEnterprise() {
 
             {/* Verifiable Architectural Indicators */}
             <div className="mt-6 sm:mt-7 w-full max-w-xl border-t border-white/10 pt-4 sm:pt-5">
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                   <div className="font-mono text-xs font-bold text-white sm:text-sm">
                     Twilio Webhook
@@ -114,9 +114,9 @@ export default function HeroEnterprise() {
           {/* ========================================================= */}
           {/* RIGHT COLUMN: Genuine LeadVoix Dashboard Mockup           */}
           {/* ========================================================= */}
-          <div className="relative w-full">
+          <div className="relative min-w-0 w-full">
             {/* Ambient Lighting Behind Browser */}
-            <div className="pointer-events-none absolute -inset-3 rounded-3xl bg-gradient-to-r from-[#7657F6]/25 via-[#24C8D8]/20 to-[#7657F6]/25 blur-2xl opacity-75" />
+            <div className="pointer-events-none absolute inset-0 sm:-inset-3 rounded-3xl bg-gradient-to-r from-[#7657F6]/25 via-[#24C8D8]/20 to-[#7657F6]/25 blur-2xl opacity-75" />
 
             {/* Browser Mockup Shell */}
             <div className="relative rounded-2xl border border-white/20 bg-[#0B1020] shadow-2xl overflow-hidden backdrop-blur-xl">
@@ -157,10 +157,10 @@ export default function HeroEnterprise() {
 
               {/* Bottom Caption Bar */}
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-1 border-t border-white/10 bg-[#070A12]/95 px-4 py-2 text-[10px] text-slate-400 font-mono">
-                <div className="flex items-center gap-1.5 truncate">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <CheckCircle2 className="h-3 w-3 text-[#24C8D8] shrink-0" />
                   <span className="text-slate-300 font-semibold">Genuine Platform View:</span>
-                  <span className="truncate">LeadVoix OS Operational Cockpit</span>
+                  <span className="break-words">LeadVoix OS Operational Cockpit</span>
                 </div>
                 <span className="text-slate-500 text-[9px]">
                   Illustrative Demo - Not Customer Data
