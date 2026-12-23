@@ -25,7 +25,7 @@ export default function InteractiveWorkflowEngine() {
       icon: PhoneIncoming,
       accent: "#24C8D8",
       screenshot: "/images/dashboard/leadvoix-agent-calls.png",
-      caption: "Genuine LeadVoix Agent Calls Interface — Call Ingest & Recording Audio Logs",
+      caption: "Genuine LeadVoix Agent Calls Interface: Call Ingest & Recording Audio Logs",
       explanation:
         "Customer dials your dedicated Twilio number. LeadVoix's webhook ingests caller ID, location, and initiates the conversational audio session.",
       details: [
@@ -41,7 +41,7 @@ export default function InteractiveWorkflowEngine() {
       icon: Bot,
       accent: "#7657F6",
       screenshot: "/images/dashboard/leadvoix-agent-calls.png",
-      caption: "Genuine LeadVoix Telephony Log Interface — Speech Turn-Taking & Call Duration",
+      caption: "Genuine LeadVoix Telephony Log Interface: Speech Turn-Taking & Call Duration",
       explanation:
         "The AI voice agent answers naturally, conducting multi-turn exchanges conditioned strictly on your company offerings and guardrails.",
       details: [
@@ -57,7 +57,7 @@ export default function InteractiveWorkflowEngine() {
       icon: FileSearch,
       accent: "#38BDF8",
       screenshot: "/images/dashboard/leadvoix-dashboard-overview.png",
-      caption: "Genuine LeadVoix Platform Cockpit — AI Intelligence & Summary Aggregation",
+      caption: "Genuine LeadVoix Platform Cockpit: AI Intelligence & Summary Aggregation",
       explanation:
         "When the call concludes, our background worker asynchronously claims the job with atomic tokens to extract commercial intent and sentiment.",
       details: [
@@ -73,7 +73,7 @@ export default function InteractiveWorkflowEngine() {
       icon: UserCheck,
       accent: "#10B981",
       screenshot: "/images/dashboard/leadvoix-crm-leads.png",
-      caption: "Genuine LeadVoix CRM Leads Table — Automated Contact Normalization",
+      caption: "Genuine LeadVoix CRM Leads Table: Automated Contact Normalization",
       explanation:
         "The worker normalizes the phone number to international E.164 format and creates or updates a Lead record inside your isolated organization.",
       details: [
@@ -89,7 +89,7 @@ export default function InteractiveWorkflowEngine() {
       icon: CalendarCheck,
       accent: "#F59E0B",
       screenshot: "/images/dashboard/leadvoix-tasks.png",
-      caption: "Genuine LeadVoix Tasks Table — Automated Rep Action Item Dispatch",
+      caption: "Genuine LeadVoix Tasks Table: Automated Rep Action Item Dispatch",
       explanation:
         "Based on caller intent, a structured follow-up Task is automatically created with priority badges, deadlines, and assigned team members.",
       details: [
@@ -105,7 +105,7 @@ export default function InteractiveWorkflowEngine() {
       icon: TrendingUp,
       accent: "#EC4899",
       screenshot: "/images/dashboard/leadvoix-deals-pipeline.png",
-      caption: "Genuine LeadVoix Deals Board — Pipeline Stage Advancement & Value Tracking",
+      caption: "Genuine LeadVoix Deals Board: Pipeline Stage Advancement & Value Tracking",
       explanation:
         "A commercial Deal is provisioned in your active CRM pipeline, advancing through defined stages and updating stage transition history.",
       details: [
@@ -219,7 +219,7 @@ export default function InteractiveWorkflowEngine() {
                   <span className="h-2 w-2 rounded-full bg-emerald-400" />
                   <span>GENUINE PLATFORM EVIDENCE</span>
                 </span>
-                <span className="text-slate-500">Illustrative Demo — Not Customer Data</span>
+                <span className="text-slate-500">Illustrative Demo - Not Customer Data</span>
               </div>
               <div className="relative w-full aspect-[16/10] overflow-hidden rounded-b-lg">
                 <Image

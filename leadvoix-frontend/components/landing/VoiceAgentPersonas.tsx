@@ -16,10 +16,10 @@ export default function VoiceAgentPersonas() {
       description:
         "Greets callers warmly, answers routine business inquiries using your custom knowledge base, and gracefully initiates human transfers when needed.",
       dialogue: [
-        { speaker: "caller", text: "Hi, I need to check if Dr. Stevens has any availability this Thursday afternoon." },
-        { speaker: "agent", text: "Dr. Stevens has an opening at 2:30 PM this Thursday. Would you like me to reserve that appointment for you?" },
-        { speaker: "caller", text: "Yes please, 2:30 PM works perfectly." },
-        { speaker: "agent", text: "You're all set for Thursday at 2:30 PM. I've logged your intake request and our front desk will send a confirmation." },
+        { speaker: "caller", text: "Hi, I tried calling earlier to ask about your services and pricing for our team." },
+        { speaker: "agent", text: "Thanks for reaching out. I can capture your enquiry details and pass them to our team for follow-up. May I have your name and what you're looking for?" },
+        { speaker: "caller", text: "I'm Alex Morgan. We'd like to discuss support options for an upcoming project." },
+        { speaker: "agent", text: "Thank you, Alex. I've recorded your contact details and project enquiry, and our team will follow up with you shortly." },
       ],
       capabilities: [
         "Answers inbound calls with zero hold-time delay",

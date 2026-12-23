@@ -43,7 +43,7 @@ export default function RevenueWorkflowDiagram() {
   ];
 
   return (
-    <section id="workflow" className="relative z-10 mx-auto max-w-7xl px-5 py-20 lg:px-8 lg:py-28">
+    <section id="revenue-workflow" className="relative z-10 mx-auto max-w-7xl px-5 py-20 lg:px-8 lg:py-28">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-white/10 pb-8">
         <div>
           <span className="font-mono text-xs font-semibold uppercase tracking-[0.2em] text-[#7657F6]">

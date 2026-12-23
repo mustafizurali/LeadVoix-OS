@@ -1,6 +1,7 @@
 import React from "react";
 import EditorialNav from "@/components/landing/EditorialNav";
 import HeroEnterprise from "@/components/landing/HeroEnterprise";
+import SampleCallAudio from "@/components/landing/SampleCallAudio";
 import VoiceAgentPersonas from "@/components/landing/VoiceAgentPersonas";
 import InteractiveWorkflowEngine from "@/components/landing/InteractiveWorkflowEngine";
 import ProductShowcaseWorkbench from "@/components/landing/ProductShowcaseWorkbench";
@@ -14,9 +15,9 @@ import DemoAndPartnerBooking from "@/components/landing/DemoAndPartnerBooking";
 import EnterpriseFooter from "@/components/landing/EnterpriseFooter";
 
 export const metadata = {
-  title: "LeadVoix OS — Enterprise AI Voice, CRM & Revenue Automation",
+  title: "LeadVoix AI | Automated Receptionist for Businesses",
   description:
-    "Deploy autonomous AI voice agents that handle multi-turn customer calls, extract commercial intent, and commit structured Leads, follow-up Tasks, and Deals directly into your CRM.",
+    "LeadVoix AI helps businesses handle incoming enquiries, respond when staff are unavailable, capture caller information, and reduce missed business opportunities.",
 };
 
 export default function HomePage() {
@@ -35,6 +36,9 @@ export default function HomePage() {
 
       {/* 2. Asymmetrical Hero with 7-Day Free Trial & Genuine Dashboard Showcase */}
       <HeroEnterprise />
+
+      {/* 2b. Sample Inquiry Call Audio Player */}
+      <SampleCallAudio />
 
       {/* 3. AI Voice Agent Personas (Receptionist, Sales SDR, After-Hours Support) */}
       <VoiceAgentPersonas />

@@ -117,6 +117,11 @@ export default function DemoAndPartnerBooking() {
                 <span>Agency multi-client architecture & early-access roadmap briefing</span>
               </div>
             </div>
+
+            {/* Minimal Text-Only Founder Identity */}
+            <div className="mt-8 border-t border-white/10 pt-5 text-xs text-slate-300">
+              <p className="font-medium text-white">SK Mustafizur Ali | Founder, LeadVoix AI</p>
+            </div>
           </div>
 
           {/* Right Column: Tabbed Form */}
