@@ -1,5 +1,8 @@
+import errno
 import logging
 import os
+import socket
+import ssl
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -33,6 +36,81 @@ from backend.app.api import voice
 
 
 logger = logging.getLogger("leadvoix.health")
+
+
+def _classify_db_health_error(exc: Exception) -> str:
+    """Maps a database health exception to a safe fixed-enum category.
+
+    Never returns exception text, hostnames, credentials, or URLs.
+    Returns 'other' whenever the cause cannot be distinguished cleanly.
+    """
+    orig = getattr(exc, "orig", None)
+    pgcode = getattr(orig, "pgcode", None)
+
+    # 1. Deterministic SQLSTATE codes
+    if pgcode in ("28P01", "28000"):
+        return "auth_failed"
+    if pgcode in ("3D000", "XX000"):
+        return "tenant_or_database_error"
+
+    # 2. Structured exception types / errno
+    if isinstance(orig, socket.gaierror):
+        return "dns_error"
+    if isinstance(orig, (TimeoutError, socket.timeout)):
+        return "timeout"
+    if isinstance(orig, ssl.SSLError):
+        return "ssl_error"
+    if isinstance(
+        orig,
+        (
+            ConnectionRefusedError,
+            ConnectionResetError,
+            ConnectionAbortedError,
+            BrokenPipeError,
+        ),
+    ):
+        return "network_error"
+    if isinstance(orig, OSError) and getattr(orig, "errno", None) in (
+        errno.ENETUNREACH,
+        errno.EHOSTUNREACH,
+        errno.ECONNREFUSED,
+        errno.ECONNRESET,
+        errno.ECONNABORTED,
+    ):
+        return "network_error"
+
+    # 3. In-memory fixed-phrase match for libpq OperationalError (pgcode=None).
+    # Only fixed literal categories are ever returned; exception text is never logged.
+    msg = (str(orig) if orig is not None else "").lower()
+    if not msg:
+        return "other"
+
+    if "password authentication failed" in msg or "no password supplied" in msg:
+        return "auth_failed"
+    if "tenant or user not found" in msg or 'database "' in msg and "does not exist" in msg:
+        return "tenant_or_database_error"
+    if "could not translate host name" in msg or "name or service not known" in msg:
+        return "dns_error"
+    if "timeout expired" in msg or "timed out" in msg:
+        return "timeout"
+    if "ssl" in msg and any(
+        token in msg
+        for token in ("certificate", "handshake", "ssl error", "closed unexpectedly", "required")
+    ):
+        return "ssl_error"
+    if any(
+        token in msg
+        for token in (
+            "connection refused",
+            "network is unreachable",
+            "no route to host",
+            "server closed the connection unexpectedly",
+        )
+    ):
+        return "network_error"
+
+    return "other"
+
 
 DEFAULT_CORS_ORIGINS = [
     "http://localhost:3000",
@@ -126,8 +204,10 @@ def create_app() -> FastAPI:
             return {"status": "healthy", "database": "connected"}
         except Exception as exc:
             orig = getattr(exc, "orig", None)
+            category = _classify_db_health_error(exc)
             logger.error(
-                "Health check database error [exc_type=%s, orig_type=%s, pgcode=%s]",
+                "Health check database error [category=%s, exc_type=%s, orig_type=%s, pgcode=%s]",
+                category,
                 type(exc).__name__,
                 type(orig).__name__,
                 getattr(orig, "pgcode", None),
