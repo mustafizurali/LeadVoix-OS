@@ -1,3 +1,4 @@
+import logging
 import os
 
 from fastapi import Depends, FastAPI, Request
@@ -30,6 +31,8 @@ from backend.app.api import demo_request
 from backend.app.api import voice
 
 
+
+logger = logging.getLogger("leadvoix.health")
 
 DEFAULT_CORS_ORIGINS = [
     "http://localhost:3000",
@@ -121,7 +124,14 @@ def create_app() -> FastAPI:
         try:
             db.execute(text("SELECT 1"))
             return {"status": "healthy", "database": "connected"}
-        except Exception:
+        except Exception as exc:
+            orig = getattr(exc, "orig", None)
+            logger.error(
+                "Health check database error [exc_type=%s, orig_type=%s, pgcode=%s]",
+                type(exc).__name__,
+                type(orig).__name__,
+                getattr(orig, "pgcode", None),
+            )
             return JSONResponse(
                 status_code=503,
                 content={"status": "unhealthy", "database": "unavailable"},
