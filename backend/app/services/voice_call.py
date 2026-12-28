@@ -1,5 +1,6 @@
 import os
 from datetime import datetime, timezone
+from typing import Optional
 
 from sqlalchemy.orm import Session
 
@@ -17,12 +18,16 @@ def get_voice_provider() -> VoiceProvider:
     return TwilioVoiceProvider()
 
 
+TERMINAL_CALL_STATUSES = ("completed", "failed", "busy", "no-answer", "canceled")
+
+
 def initiate_voice_call(
     db: Session,
     agent: Agent,
     agent_call: AgentCall,
     to_number: str,
     from_number: str,
+    time_limit: Optional[int] = None,
 ):
     provider = get_voice_provider()
 
@@ -32,12 +37,23 @@ def initiate_voice_call(
             from_number=from_number,
             agent_id=agent.id,
             call_id=agent_call.id,
+            time_limit=time_limit,
+            correlation_id=getattr(agent_call, "correlation_id", None),
         )
 
-        agent_call.provider_call_id = result["provider_call_id"]
-        agent_call.status = result["status"]
-        if isinstance(provider, MockVoiceProvider) and not agent_call.started_at:
-            agent_call.started_at = datetime.now(timezone.utc)
+        # Phase 3: refresh latest committed state so an early Twilio webhook
+        # that already advanced/terminated the call is never regressed.
+        db.refresh(agent_call)
+        if not agent_call.provider_call_id and result.get("provider_call_id"):
+            agent_call.provider_call_id = result["provider_call_id"]
+
+        if agent_call.status in ("initiating", "pending", "queued"):
+            agent_call.status = result["status"]
+            if isinstance(provider, MockVoiceProvider) and not agent_call.started_at:
+                agent_call.started_at = datetime.now(timezone.utc)
+        elif agent_call.status in TERMINAL_CALL_STATUSES:
+            agent_call.reserved_seconds = 0
+            agent_call.reservation_expires_at = None
 
         db.commit()
         db.refresh(agent_call)
@@ -67,6 +83,7 @@ def end_voice_call(
 
         agent_call.status = result["status"]
         agent_call.ended_at = datetime.now(timezone.utc)
+        agent_call.reserved_seconds = 0
 
         if agent_call.started_at:
             started_at = agent_call.started_at

@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
@@ -31,10 +33,16 @@ def create_organization(
             detail="Organization already exists",
         )
 
+    now_utc = datetime.now(timezone.utc)
+    trial_end = now_utc + timedelta(days=7)
+    if trial_end <= now_utc:
+        raise ValueError("Invalid trial window: trial_ends_at must be after trial_started_at")
     db_organization = Organization(
         name=organization.name,
         slug=slug,
         plan="free",
+        trial_started_at=now_utc,
+        trial_ends_at=trial_end,
     )
 
     db.add(db_organization)

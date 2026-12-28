@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String
+from sqlalchemy import Column, DateTime, Integer, String
 from sqlalchemy.orm import relationship
 
 from backend.app.db.database import Base
@@ -17,6 +17,16 @@ class Organization(Base):
         String,
         nullable=False,
         default="free"
+    )
+
+    trial_started_at = Column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    trial_ends_at = Column(
+        DateTime(timezone=True),
+        nullable=True,
     )
 
     users = relationship(

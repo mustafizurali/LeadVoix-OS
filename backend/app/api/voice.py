@@ -497,6 +497,15 @@ def resolve_inbound_agent_and_call(
 
     clean_from = from_number.strip() if from_number else ""
     norm_from, from_ext = normalize_phone(clean_from)
+
+    from backend.app.services.subscription import (
+        DEFAULT_OUTBOUND_RESERVATION_SECONDS,
+        enforce_call_minute_limit,
+    )
+
+    remaining_seconds = enforce_call_minute_limit(db, agent.organization_id, lock=True)
+    hold_seconds = min(remaining_seconds, DEFAULT_OUTBOUND_RESERVATION_SECONDS)
+
     now = datetime.now(timezone.utc)
     agent_call = AgentCall(
         agent_id=agent.id,
@@ -508,6 +517,7 @@ def resolve_inbound_agent_and_call(
         status="in-progress" if auto_progress else "queued",
         provider_call_id=clean_sid or None,
         started_at=now if auto_progress else None,
+        reserved_seconds=hold_seconds,
     )
     db.add(agent_call)
     db.commit()
@@ -595,20 +605,58 @@ async def resolve_agent_and_call(
 async def answer_call(
     agent_id: Optional[int] = None,
     call_id: Optional[int] = None,
+    correlation_id: Optional[str] = None,
     call_sid: str = Form("", alias="CallSid"),
     to_number: str = Form("", alias="To"),
     called_number: str = Form("", alias="Called"),
     from_number: str = Form("", alias="From"),
     db: Session = Depends(get_db),
 ):
-    if agent_id is None and call_id is None:
-        agent, agent_call = resolve_inbound_agent_and_call(
-            db=db,
-            to_number=to_number or called_number,
-            from_number=from_number,
-            call_sid=call_sid,
-            auto_progress=True,
+    if agent_id is None and call_id is None and correlation_id and correlation_id.strip():
+        clean_corr = correlation_id.strip()
+        agent_call = (
+            db.query(AgentCall)
+            .filter(AgentCall.correlation_id == clean_corr)
+            .first()
         )
+        agent = (
+            db.query(Agent)
+            .filter(
+                Agent.id == agent_call.agent_id,
+                Agent.organization_id == agent_call.organization_id,
+                Agent.is_active == True,
+            )
+            .first()
+            if agent_call
+            else None
+        )
+        clean_sid = call_sid.strip() if isinstance(call_sid, str) else ""
+        if agent_call and clean_sid:
+            if agent_call.provider_call_id and agent_call.provider_call_id != clean_sid:
+                agent = None
+                agent_call = None
+            elif not agent_call.provider_call_id:
+                agent_call.provider_call_id = clean_sid
+                db.commit()
+                db.refresh(agent_call)
+    elif agent_id is None and call_id is None:
+        try:
+            agent, agent_call = resolve_inbound_agent_and_call(
+                db=db,
+                to_number=to_number or called_number,
+                from_number=from_number,
+                call_sid=call_sid,
+                auto_progress=True,
+            )
+        except HTTPException as exc:
+            if exc.status_code == status.HTTP_403_FORBIDDEN:
+                response = VoiceResponse()
+                response.say(
+                    "This business line is temporarily unavailable. Please try again later. Goodbye."
+                )
+                response.hangup()
+                return twiml_response(response)
+            raise
     else:
         agent, agent_call = await resolve_agent_and_call(
             db=db,
@@ -938,6 +986,7 @@ async def call_status_callback(
     background_tasks: BackgroundTasks,
     agent_id: Optional[int] = None,
     call_id: Optional[int] = None,
+    correlation_id: Optional[str] = None,
     call_sid: str = Form("", alias="CallSid"),
     call_status: str = Form("", alias="CallStatus"),
     call_duration: Optional[str] = Form(None, alias="CallDuration"),
@@ -959,7 +1008,24 @@ async def call_status_callback(
             "detail": f"Unsupported or empty callback status '{call_status}'",
         }
 
-    if agent_id is None and call_id is None and call_sid and call_sid.strip():
+    if agent_id is None and call_id is None and correlation_id and correlation_id.strip():
+        clean_corr = correlation_id.strip()
+        agent_call = (
+            db.query(AgentCall)
+            .filter(AgentCall.correlation_id == clean_corr)
+            .first()
+        )
+        agent = (
+            db.query(Agent)
+            .filter(
+                Agent.id == agent_call.agent_id,
+                Agent.organization_id == agent_call.organization_id,
+            )
+            .first()
+            if agent_call
+            else None
+        )
+    elif agent_id is None and call_id is None and call_sid and call_sid.strip():
         clean_sid = call_sid.strip()
         agent_call = (
             db.query(AgentCall)
@@ -1005,18 +1071,25 @@ async def call_status_callback(
             "detail": f"Stale callback '{normalized_status}' ignored for terminal call",
         }
 
-    # If call is not yet terminal, update status and set ended_at when transitioning to terminal
+    # If an early callback arrives before Phase 3 persists provider_call_id, attach it safely
+    if not agent_call.provider_call_id and isinstance(call_sid, str) and call_sid.strip():
+        agent_call.provider_call_id = call_sid.strip()
+
+    # If call is not yet terminal, update status and set ended_at / release reservation on terminal transition
     if not is_already_terminal:
         agent_call.status = normalized_status
-        if is_new_status_terminal and not agent_call.ended_at:
-            agent_call.ended_at = datetime.now(timezone.utc)
+        if is_new_status_terminal:
+            agent_call.reserved_seconds = 0
+            agent_call.reservation_expires_at = None
+            if not agent_call.ended_at:
+                agent_call.ended_at = datetime.now(timezone.utc)
 
     # Set started_at only on the first answered / in-progress event
     if not agent_call.started_at and normalized_status == "in-progress":
         agent_call.started_at = datetime.now(timezone.utc)
 
-    # Duration handling (valid for new or duplicate terminal callbacks)
-    if is_new_status_terminal or is_already_terminal:
+    # Duration handling: record on terminal transition, or backfill only when still missing on duplicates
+    if is_new_status_terminal and not is_already_terminal:
         if isinstance(call_duration, str) and call_duration.strip().isdigit():
             agent_call.duration = int(call_duration.strip())
         elif (
@@ -1024,6 +1097,23 @@ async def call_status_callback(
             and agent_call.started_at
             and agent_call.ended_at
         ):
+            started = (
+                agent_call.started_at
+                if agent_call.started_at.tzinfo
+                else agent_call.started_at.replace(tzinfo=timezone.utc)
+            )
+            ended = (
+                agent_call.ended_at
+                if agent_call.ended_at.tzinfo
+                else agent_call.ended_at.replace(tzinfo=timezone.utc)
+            )
+            agent_call.duration = max(
+                0, int((ended - started).total_seconds())
+            )
+    elif is_already_terminal and agent_call.duration is None:
+        if isinstance(call_duration, str) and call_duration.strip().isdigit():
+            agent_call.duration = int(call_duration.strip())
+        elif agent_call.started_at and agent_call.ended_at:
             started = (
                 agent_call.started_at
                 if agent_call.started_at.tzinfo

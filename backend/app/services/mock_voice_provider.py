@@ -11,6 +11,8 @@ class MockVoiceProvider(VoiceProvider):
         from_number: str,
         agent_id: int,
         call_id: Optional[int] = None,
+        time_limit: Optional[int] = None,
+        correlation_id: Optional[str] = None,
     ) -> Dict[str, Any]:
 
         call_part = f"call_{call_id}_" if call_id is not None else ""

@@ -31,7 +31,10 @@ from backend.app.services.voice_call import (
     initiate_voice_call,
     end_voice_call,
 )
-from backend.app.services.subscription import enforce_call_minute_limit
+from backend.app.services.subscription import (
+    release_call_reservation,
+    reserve_call_quota,
+)
 from backend.app.utils.dependencies import get_current_user, get_current_org_admin_user
 from backend.app.utils.phone import normalize_phone
 
@@ -176,8 +179,22 @@ def initiate_call(
                 detail="Outbound caller ID (TWILIO_PHONE_NUMBER) is not configured for this environment.",
             )
 
-    enforce_call_minute_limit(db, current_user.organization_id)
+    # Persist normalized caller phone before Phase 1 reservation commit
+    if not agent_call.caller_phone and to_number:
+        agent_call.caller_phone = to_number
+        agent_call.caller_phone_normalized = norm_phone
+        agent_call.caller_phone_extension = ext
+        db.flush()
 
+    # Phase 1: lock organization, verify quota, reserve exact seconds, and COMMIT immediately
+    # so no database row lock or transaction is held during the Twilio HTTPS call.
+    reserved_seconds = reserve_call_quota(
+        db,
+        agent_call,
+        current_user.organization_id,
+    )
+
+    # Phase 2 & 3: call provider without DB lock, passing exact reserved_seconds as time_limit.
     try:
         return initiate_voice_call(
             db=db,
@@ -185,18 +202,24 @@ def initiate_call(
             agent_call=agent_call,
             to_number=to_number,
             from_number=from_number,
+            time_limit=reserved_seconds,
         )
     except RuntimeError as exc:
+        release_call_reservation(db, agent_call, mark_failed=True)
         logger.error("Twilio call initiation failed for call_id=%s: %s", call_id, exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Twilio Error: {str(exc)}",
         ) from exc
     except SQLAlchemyError as exc:
+        release_call_reservation(db, agent_call, mark_failed=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not save the call status",
         ) from exc
+    except Exception:
+        release_call_reservation(db, agent_call, mark_failed=True)
+        raise
 
 
 @router.post(
