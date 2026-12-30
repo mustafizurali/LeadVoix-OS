@@ -15,7 +15,7 @@ from backend.app.services.contact import (
     update_contact,
     delete_contact,
 )
-from backend.app.utils.dependencies import get_current_user
+from backend.app.utils.dependencies import get_current_user, get_current_org_admin_user
 
 router = APIRouter(
     prefix="/contacts",
@@ -82,7 +82,7 @@ def edit_contact(
 def remove_contact(
     contact_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_org_admin_user),
 ):
     return delete_contact(
         db,

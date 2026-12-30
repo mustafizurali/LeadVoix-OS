@@ -3,7 +3,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from backend.app.models.user import User
-from backend.app.utils.dependencies import get_current_user
+from backend.app.utils.dependencies import get_current_user, get_current_org_admin_user
 
 from backend.app.db.database import get_db
 from backend.app.schemas.agent import (
@@ -12,11 +12,21 @@ from backend.app.schemas.agent import (
     AgentResponse,
 )
 from backend.app.services import agent_service
+from backend.app.services.subscription import enforce_agent_limit
 
 router = APIRouter(
     prefix="/agents",
     tags=["Agents"],
 )
+
+
+def _require_organization_id(current_user: User) -> int:
+    if current_user.organization_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="User is not assigned to any organization",
+        )
+    return current_user.organization_id
 
 
 @router.post(
@@ -29,7 +39,8 @@ def create_agent(
     db: Session = Depends(get_db),
      current_user: User = Depends(get_current_user),
 ):
-      organization_id = current_user.organization_id
+      organization_id = _require_organization_id(current_user)
+      enforce_agent_limit(db, organization_id)
       return agent_service.create_agent(
         db=db,
         agent_data=agent_data,
@@ -45,7 +56,7 @@ def get_agents(
     db: Session = Depends(get_db),
       current_user: User = Depends(get_current_user),
 ):
-     organization_id = current_user.organization_id
+     organization_id = _require_organization_id(current_user)
      return agent_service.get_agents(
         db=db,
         organization_id=organization_id,
@@ -61,7 +72,7 @@ def get_agent(
     db: Session = Depends(get_db),
      current_user: User = Depends(get_current_user),
 ):
-      organization_id = current_user.organization_id
+      organization_id = _require_organization_id(current_user)
       agent = agent_service.get_agent_by_id(
         db=db,
         agent_id=agent_id,
@@ -85,7 +96,7 @@ def update_agent(
     db: Session = Depends(get_db),
        current_user: User = Depends(get_current_user),
 ):
-     organization_id = current_user.organization_id
+     organization_id = _require_organization_id(current_user)
      agent = agent_service.get_agent_by_id(
         db=db,
         agent_id=agent_id,
@@ -110,9 +121,9 @@ def update_agent(
 def delete_agent(
     agent_id: int,
     db: Session = Depends(get_db),
-     current_user: User = Depends(get_current_user),
+     current_user: User = Depends(get_current_org_admin_user),
 ):
-    organization_id = current_user.organization_id
+    organization_id = _require_organization_id(current_user)
 
     agent = agent_service.get_agent_by_id(
         db=db,

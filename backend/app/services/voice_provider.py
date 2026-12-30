@@ -11,6 +11,8 @@ class VoiceProvider(ABC):
         from_number: str,
         agent_id: int,
         call_id: Optional[int] = None,
+        time_limit: Optional[int] = None,
+        correlation_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         pass
 

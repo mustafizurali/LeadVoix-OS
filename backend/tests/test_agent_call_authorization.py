@@ -75,3 +75,35 @@ class AgentCallAuthorizationTests(unittest.TestCase):
                 authorized_call.assert_called_once_with(db, 4, 10, 2)
                 if route in {"initiate_call", "end_call"}:
                     authorized_agent.assert_called_once()
+
+    def test_initiate_call_rejects_inactive_agent_and_invalid_phone(self):
+        current_user = SimpleNamespace(organization_id=2)
+        inactive_agent = SimpleNamespace(id=4, organization_id=2, is_active=False)
+        active_agent = SimpleNamespace(id=4, organization_id=2, is_active=True)
+        call = SimpleNamespace(id=10, agent_id=4, organization_id=2, provider_call_id=None)
+
+        with (
+            patch.object(agent_call, "get_authorized_agent", return_value=inactive_agent),
+            patch.object(agent_call, "get_authorized_call", return_value=call),
+        ):
+            with self.assertRaises(HTTPException) as exc_info:
+                agent_call.initiate_call(4, 10, "+14155552671", MagicMock(), current_user)
+            self.assertEqual(exc_info.exception.status_code, 400)
+            self.assertIn("inactive", exc_info.exception.detail.lower())
+
+        with (
+            patch.object(agent_call, "get_authorized_agent", return_value=active_agent),
+            patch.object(agent_call, "get_authorized_call", return_value=call),
+        ):
+            with self.assertRaises(HTTPException) as exc_info:
+                agent_call.initiate_call(4, 10, "invalid", MagicMock(), current_user)
+            self.assertEqual(exc_info.exception.status_code, 400)
+            self.assertIn("E.164", exc_info.exception.detail)
+
+    def test_resolve_twilio_voice_maps_openai_ids_and_preserves_native_voices(self):
+        from backend.app.api.voice import resolve_twilio_voice
+
+        self.assertEqual(resolve_twilio_voice("alloy"), "Polly.Joanna")
+        self.assertEqual(resolve_twilio_voice("nova"), "Polly.Kendra")
+        self.assertEqual(resolve_twilio_voice("Polly.Amy"), "Polly.Amy")
+        self.assertIsNone(resolve_twilio_voice("  "))

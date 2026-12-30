@@ -46,10 +46,18 @@ def create_user(db: Session, user: UserCreate):
     db.flush()
 
     # Create a personal organization for the new user
+    from datetime import datetime, timedelta, timezone
+
+    now_utc = datetime.now(timezone.utc)
+    trial_end = now_utc + timedelta(days=7)
+    if trial_end <= now_utc:
+        raise ValueError("Invalid trial window: trial_ends_at must be after trial_started_at")
     db_organization = Organization(
         name=f"{user.name}'s Organization",
         slug=f"org-{db_user.id}",
         plan="free",
+        trial_started_at=now_utc,
+        trial_ends_at=trial_end,
     )
 
     db.add(db_organization)

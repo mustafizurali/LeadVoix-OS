@@ -1,17 +1,18 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, User, Mail, Phone, Building2, PhoneCall, FileText, AlertCircle } from "lucide-react";
+import { ArrowLeft, User, Mail, Phone, Building2, PhoneCall, FileText, AlertCircle, CheckCircle2 } from "lucide-react";
 
 import DashboardLayout from "@/modules/dashboard/components/DashboardLayout";
 import api from "@/lib/api/axios";
-import { Lead } from "@/modules/leads/types/lead.types";
+import { Lead, LeadConvertResponse } from "@/modules/leads/types/lead.types";
 import { getLeadCalls } from "@/modules/leads/api/leadApi";
+import ConvertLeadModal from "@/modules/leads/components/ConvertLeadModal";
 import { AgentCall } from "@/modules/agent-calls/types/agentCall.types";
-import { PageContainer, PageHeader, StatusBadge } from "@/components/crm";
+import { PageContainer, PageHeader, PrimaryButton, StatusBadge } from "@/components/crm";
 import { formatCallDuration } from "@/modules/dashboard/components/AgentAnalytics";
 
 async function getLead(id: number): Promise<Lead> {
@@ -22,6 +23,8 @@ async function getLead(id: number): Promise<Lead> {
 export default function LeadDetailsPage() {
   const params = useParams();
   const leadId = Number(params?.id);
+  const [isConvertOpen, setIsConvertOpen] = useState(false);
+  const [convertSuccess, setConvertSuccess] = useState<LeadConvertResponse | null>(null);
 
   const {
     data: lead,
@@ -99,8 +102,33 @@ export default function LeadDetailsPage() {
           title={fullName}
           subtitle="View lead details, notes, and AI telephone interaction history."
           actions={
-            <StatusBadge status={lead.status} type="lead" className="text-xs px-3 py-1" />
+            <div className="flex items-center gap-3">
+              <StatusBadge status={lead.status} type="lead" className="text-xs px-3 py-1" />
+              {lead.status?.toLowerCase() !== "converted" && (
+                <PrimaryButton onClick={() => setIsConvertOpen(true)}>
+                  Convert Lead
+                </PrimaryButton>
+              )}
+            </div>
           }
+        />
+
+        {convertSuccess && (
+          <div className="flex items-center gap-2.5 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>
+              Converted to Contact #{convertSuccess.contact.id}
+              {convertSuccess.company ? `, Company "${convertSuccess.company.name}"` : ""}
+              {convertSuccess.deal ? `, and Deal "${convertSuccess.deal.title}"` : ""}.
+            </span>
+          </div>
+        )}
+
+        <ConvertLeadModal
+          lead={lead}
+          isOpen={isConvertOpen}
+          onClose={() => setIsConvertOpen(false)}
+          onSuccess={(result) => setConvertSuccess(result)}
         />
 
         {/* Lead Information Card */}

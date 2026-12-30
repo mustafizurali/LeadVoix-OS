@@ -15,7 +15,7 @@ export const getCompanies = async (
   sort_by = "created_at",
   order = "desc"
 ): Promise<CompanyListResponse> => {
-  const response = await api.get("/companies", {
+  const response = await api.get("/companies/", {
     params: {
       page,
       limit,
@@ -32,7 +32,7 @@ export const getCompanies = async (
 export const createCompany = async (
   data: CreateCompanyPayload
 ): Promise<Company> => {
-  const response = await api.post("/companies", data);
+  const response = await api.post("/companies/", data);
   return response.data;
 };
 

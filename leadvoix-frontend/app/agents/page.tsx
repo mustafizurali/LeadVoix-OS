@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bot, Mic, Globe, Sparkles, Plus, Edit2, Trash2, CheckCircle2, AlertCircle } from "lucide-react";
+import { Bot, BookOpen, Mic, Globe, Sparkles, Plus, Edit2, Trash2, CheckCircle2, AlertCircle } from "lucide-react";
 import DashboardLayout from "@/modules/dashboard/components/DashboardLayout";
+import AgentKnowledgePanel from "@/components/agents/AgentKnowledgePanel";
 import api from "@/lib/api/axios";
+import { getErrorMessage } from "@/lib/api/errors";
 import {
   PageContainer,
   PageHeader,
@@ -75,6 +77,7 @@ export default function AgentsPage() {
 
   const [agentToDelete, setAgentToDelete] = useState<Agent | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [knowledgeAgent, setKnowledgeAgent] = useState<Agent | null>(null);
 
   const loadAgents = async () => {
     try {
@@ -82,6 +85,12 @@ export default function AgentsPage() {
       setError("");
       const response = await api.get("/agents");
       setAgents(response.data);
+      setKnowledgeAgent((current) => {
+        if (current && response.data.some((a: Agent) => a.id === current.id)) {
+          return response.data.find((a: Agent) => a.id === current.id) || null;
+        }
+        return response.data.length > 0 ? response.data[0] : null;
+      });
     } catch (err) {
       console.error(err);
       setError("Failed to load AI agents from the server.");
@@ -112,13 +121,19 @@ export default function AgentsPage() {
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
+    const cleanName = form.name.trim();
+    if (!cleanName) {
+      setError("Agent name is required.");
+      return;
+    }
+
     try {
       setSaving(true);
       setError("");
       setSuccess("");
 
       const payload = {
-        name: form.name.trim(),
+        name: cleanName,
         description: form.description?.trim() || null,
         voice: form.voice || null,
         language: form.language,
@@ -139,7 +154,7 @@ export default function AgentsPage() {
       await loadAgents();
     } catch (err) {
       console.error(err);
-      setError("Failed to save voice agent. Please verify parameters.");
+      setError(getErrorMessage(err, "Failed to save voice agent. Please verify parameters."));
     } finally {
       setSaving(false);
     }
@@ -399,7 +414,15 @@ export default function AgentsPage() {
                           </span>
                         </div>
 
-                        <div className="mt-4 flex items-center justify-end gap-2 border-t border-[#273449]/60 pt-3">
+                        <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[#273449]/60 pt-3">
+                          <SecondaryButton
+                            size="sm"
+                            onClick={() => setKnowledgeAgent(agent)}
+                          >
+                            <BookOpen className="h-3.5 w-3.5" />
+                            Knowledge
+                          </SecondaryButton>
+
                           <SecondaryButton
                             size="sm"
                             onClick={() => handleEdit(agent)}
@@ -424,6 +447,8 @@ export default function AgentsPage() {
             </div>
           </div>
         </div>
+
+        <AgentKnowledgePanel agent={knowledgeAgent} />
 
         <ConfirmationDialog
           isOpen={Boolean(agentToDelete)}

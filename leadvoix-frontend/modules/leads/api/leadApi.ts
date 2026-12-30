@@ -3,7 +3,9 @@ import {
   Lead,
   LeadListResponse,
   CreateLeadPayload,
-  UpdateLeadPayload, 
+  UpdateLeadPayload,
+  LeadConvertPayload,
+  LeadConvertResponse,
 } from "../types/lead.types";
 
 export const getLeads = async (
@@ -16,7 +18,7 @@ export const getLeads = async (
   sort_by = "created_at",
   order = "desc"
 ): Promise<LeadListResponse> => {
-  const response = await api.get("/leads", {
+  const response = await api.get("/leads/", {
     params: {
       page,
       limit,
@@ -35,7 +37,7 @@ export const getLeads = async (
 export const createLead = async (
   data: CreateLeadPayload
 ): Promise<Lead> => {
-  const response = await api.post("/leads", data);
+  const response = await api.post("/leads/", data);
 
   return response.data;
 };
@@ -62,5 +64,13 @@ export const getLeadCalls = async (
     `/leads/${leadId}/calls`
   );
 
+  return response.data;
+};
+
+export const convertLead = async (
+  leadId: number,
+  data: LeadConvertPayload
+): Promise<LeadConvertResponse> => {
+  const response = await api.post(`/leads/${leadId}/convert`, data);
   return response.data;
 };

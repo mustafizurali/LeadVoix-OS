@@ -61,6 +61,12 @@ def create_deal(
                 detail="Pipeline stage not found",
             )
 
+        if deal.pipeline_id is not None and stage.pipeline_id != deal.pipeline_id:
+            raise HTTPException(
+                status_code=400,
+                detail="Stage not found or does not belong to the selected pipeline",
+            )
+
     # Validate Lead
     if deal.lead_id:
         lead = (
@@ -362,6 +368,39 @@ def update_deal(
             raise HTTPException(
                 status_code=404,
                 detail="Pipeline stage not found",
+            )
+
+    effective_pipeline_id = (
+        update_data["pipeline_id"]
+        if "pipeline_id" in update_data
+        else db_deal.pipeline_id
+    )
+    if (
+        "stage_id" in update_data
+        and update_data["stage_id"] is not None
+        and effective_pipeline_id is not None
+        and stage.pipeline_id != effective_pipeline_id
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Stage not found or does not belong to the selected pipeline",
+        )
+
+    if (
+        "pipeline_id" in update_data
+        and effective_pipeline_id is not None
+        and "stage_id" not in update_data
+        and db_deal.stage_id is not None
+    ):
+        existing_stage = (
+            db.query(PipelineStage)
+            .filter(PipelineStage.id == db_deal.stage_id)
+            .first()
+        )
+        if existing_stage and existing_stage.pipeline_id != effective_pipeline_id:
+            raise HTTPException(
+                status_code=400,
+                detail="Stage not found or does not belong to the selected pipeline",
             )
 
     # Validate Lead

@@ -22,6 +22,18 @@ services:
         sync: false
       - key: BACKEND_BASE_URL
         sync: false
+      - key: FRONTEND_BASE_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: ALLOWED_HOSTS
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM_EMAIL
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
 
   # LeadVoix OS Persistent Background Worker Service
   - type: worker

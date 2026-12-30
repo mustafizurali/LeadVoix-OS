@@ -16,7 +16,7 @@ export default function EnterprisePricing() {
           Predictable Telephony Investment
         </h2>
         <p className="mt-4 text-sm leading-relaxed text-slate-300">
-          No hidden seat penalties. All plans include dedicated CRM pipelines, multi-tenant security, and transparent flat overage billing.
+          No hidden seat penalties. All plans include dedicated CRM pipelines, multi-tenant security, and hard-cap calling limits with zero automatic overage charges.
         </p>
       </div>
 
@@ -39,7 +39,7 @@ export default function EnterprisePricing() {
             </h3>
             <p className="max-w-2xl text-xs sm:text-sm leading-relaxed text-slate-300">
               Evaluate live AI voice calls and automatic CRM synchronization for your organization.
-              Includes 30 calling minutes for up to 7 days. No credit card required, zero automatic billing, and no subscription commitment. (Automated backend quota enforcement is currently in roadmap development).
+              Includes 30 calling minutes for up to 7 days. No credit card required, zero automatic billing, and no subscription commitment. Calling pauses automatically once 30 minutes or 7 days are reached.
             </p>
           </div>
 
@@ -221,19 +221,19 @@ export default function EnterprisePricing() {
       </div>
 
       {/* ========================================================= */}
-      {/* FAIR OVERAGE & AGENCY PARTNER FLEET TIERS                 */}
+      {/* HARD-CAP PROTECTION & AGENCY PARTNER FLEET TIERS          */}
       {/* ========================================================= */}
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
-        {/* Fair Overage Guarantee */}
+        {/* Hard-Cap Quota Guarantee */}
         <div className="rounded-xl border border-white/10 bg-[#0F1626] p-5 text-xs text-slate-300 flex items-center justify-between">
           <div>
-            <div className="font-bold text-white text-sm">Transparent Overage Policy</div>
+            <div className="font-bold text-white text-sm">Hard-Cap Minute Protection</div>
             <div className="mt-0.5 text-slate-400">
-              Any usage beyond monthly plan allocation is billed at a flat <strong>$0.25 per minute</strong>. Zero surprise surcharges.
+              Calling pauses automatically when your monthly plan allocation is exhausted until your next billing cycle or plan upgrade. No automatic overage charges.
             </div>
           </div>
           <div className="font-mono text-base font-bold text-[#24C8D8] shrink-0 ml-4">
-            $0.25/min
+            $0 Overage
           </div>
         </div>
 

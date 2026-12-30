@@ -76,21 +76,36 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return;
     }
 
+    const rawSub = payload?.sub;
+    const tokenUserId =
+      typeof rawSub === "string" && /^\d+$/.test(rawSub)
+        ? Number(rawSub)
+        : typeof rawSub === "number" && Number.isInteger(rawSub) && rawSub > 0
+          ? rawSub
+          : null;
+
+    if (tokenUserId === null || tokenUserId <= 0) {
+      tokenStorage.clear();
+      set({
+        user: null,
+        accessToken: null,
+        isAuthenticated: false,
+        isHydrated: true,
+      });
+      return;
+    }
+
     let user = tokenStorage.getUser();
-    if (!user && payload && payload.sub && payload.user_id) {
-      user = {
-        id: Number(payload.user_id),
-        email: String(payload.sub),
-        name: undefined,
-        role: String(payload.role || "user"),
-      };
-      tokenStorage.setUser(user);
+    if (user && user.id !== tokenUserId) {
+      // Discard stale profile whose ID does not match the access token subject
+      tokenStorage.removeUser();
+      user = null;
     }
 
     set({
       user,
       accessToken: token,
-      isAuthenticated: !!token,
+      isAuthenticated: Boolean(token),
       isHydrated: true,
     });
   },

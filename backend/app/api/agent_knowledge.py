@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from backend.app.db.database import get_db
 from backend.app.models.agent import Agent
 from backend.app.models.user import User
-from backend.app.utils.dependencies import get_current_user
+from backend.app.utils.dependencies import get_current_user, get_current_org_admin_user
 from backend.app.schemas.agent_knowledge import (
     AgentKnowledgeCreate,
     AgentKnowledgeResponse,
@@ -157,7 +157,7 @@ def delete_knowledge_item(
     agent_id: int,
     knowledge_id: int,
     db: Session = Depends(get_db),
-     current_user: User = Depends(get_current_user),
+     current_user: User = Depends(get_current_org_admin_user),
 ):
     knowledge = get_agent_knowledge(
     db,

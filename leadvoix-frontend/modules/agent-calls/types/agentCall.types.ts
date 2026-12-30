@@ -65,3 +65,10 @@ export interface AgentCallIntelligence {
   buying_signals?: string[] | null;
 
 }
+
+export interface AgentCallTranscript {
+  id: number;
+  agent_call_id: number;
+  speaker: string;
+  message: string;
+}

@@ -120,7 +120,7 @@ export default function ProductShowcaseWorkbench() {
                     </div>
                     <div className="mt-1 text-[11px] text-slate-300">Marcus Vance • Fleet Ops</div>
                     <div className="mt-2 text-[10px] text-slate-400 border-t border-white/5 pt-1.5">
-                      Auto-Task: Follow-up email sent
+                      Follow-up Task Created
                     </div>
                     <div className="mt-2 flex items-center justify-between text-[10px]">
                       <span className="font-mono text-[#24C8D8]">E.164: +14158902341</span>
@@ -141,7 +141,7 @@ export default function ProductShowcaseWorkbench() {
                     <div className="font-bold text-white">Apex Medical Group</div>
                     <div className="mt-1 text-[11px] text-slate-400">Dr. Sarah Jenkins</div>
                     <div className="mt-2 flex items-center justify-between text-[10px]">
-                      <span className="text-slate-400">Calendar: Friday 2 PM</span>
+                      <span className="text-slate-400">Follow-up: Friday 2 PM (Illustrative)</span>
                       <span className="text-emerald-400 font-semibold">$85,000</span>
                     </div>
                   </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   PhoneCall,
   PhoneOutgoing,
@@ -19,7 +19,9 @@ import {
 import {
   analyzeAgentCall,
   createAgentCall,
+  getAgentCallIntelligence,
   getAgentCalls,
+  getAgentCallTranscripts,
   initiateAgentCall,
 } from "../api/agentCallApi";
 
@@ -48,16 +50,12 @@ function formatCallDuration(seconds: number | null | undefined): string {
 }
 
 export default function AgentCallList({ agentId }: AgentCallListProps) {
+  const queryClient = useQueryClient();
   const [selectedCall, setSelectedCall] = useState<AgentCall | null>(null);
-  const [intelligence, setIntelligence] = useState<AgentCallIntelligence | null>(null);
 
   const [phoneNumber, setPhoneNumber] = useState("");
   const [callError, setCallError] = useState<string | null>(null);
   const [callSuccess, setCallSuccess] = useState<string | null>(null);
-
-  const [intelligenceByCall, setIntelligenceByCall] = useState<
-    Record<number, AgentCallIntelligence>
-  >({});
 
   const {
     data: calls,
@@ -112,14 +110,51 @@ export default function AgentCallList({ agentId }: AgentCallListProps) {
     },
   });
 
+  const hasInlineTranscript = Boolean(selectedCall?.transcript && selectedCall.transcript.trim());
+
+  const {
+    data: fetchedTranscripts = [],
+    isLoading: isLoadingTranscripts,
+    isError: isTranscriptError,
+  } = useQuery({
+    queryKey: ["agent-call-transcripts", agentId, selectedCall?.id],
+    queryFn: () => getAgentCallTranscripts(agentId, Number(selectedCall?.id)),
+    enabled: Boolean(agentId && selectedCall?.id && !hasInlineTranscript),
+  });
+
+  const usableTranscriptRows = fetchedTranscripts.filter((row) =>
+    Boolean(row.message && row.message.trim())
+  );
+  const hasValidTranscript = hasInlineTranscript || usableTranscriptRows.length > 0;
+
+  const {
+    data: intelligence = null,
+    isLoading: isLoadingIntelligence,
+    isError: isIntelligenceError,
+  } = useQuery<AgentCallIntelligence | null>({
+    queryKey: ["agent-call-intelligence", agentId, selectedCall?.id],
+    queryFn: async () => {
+      try {
+        return await getAgentCallIntelligence(agentId, Number(selectedCall?.id));
+      } catch (err) {
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (status === 404) {
+          return null;
+        }
+        throw err;
+      }
+    },
+    enabled: Boolean(agentId && selectedCall?.id),
+    retry: false,
+  });
+
   const analyzeMutation = useMutation({
     mutationFn: (callId: number) => analyzeAgentCall(agentId, callId),
     onSuccess: (data) => {
-      setIntelligence(data);
-      setIntelligenceByCall((prev) => ({
-        ...prev,
-        [data.agent_call_id]: data,
-      }));
+      queryClient.setQueryData(
+        ["agent-call-intelligence", agentId, data.agent_call_id],
+        data
+      );
     },
     onError: (error) => {
       console.error("Call intelligence analysis failed:", error);
@@ -128,7 +163,6 @@ export default function AgentCallList({ agentId }: AgentCallListProps) {
 
   const handleViewDetails = (call: AgentCall) => {
     setSelectedCall(call);
-    setIntelligence(intelligenceByCall[call.id] ?? null);
     analyzeMutation.reset();
   };
 
@@ -159,7 +193,6 @@ export default function AgentCallList({ agentId }: AgentCallListProps) {
 
   const closeDetails = () => {
     setSelectedCall(null);
-    setIntelligence(null);
     analyzeMutation.reset();
   };
 
@@ -270,7 +303,17 @@ export default function AgentCallList({ agentId }: AgentCallListProps) {
             {calls.map((call) => (
               <div
                 key={call.id}
-                className="p-6 transition hover:bg-[#1E293B]/30"
+                role="button"
+                tabIndex={0}
+                aria-label={`View details for call #${call.id}`}
+                onClick={() => handleViewDetails(call)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    handleViewDetails(call);
+                  }
+                }}
+                className="cursor-pointer p-6 transition hover:bg-[#1E293B]/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#24C8D8]"
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
@@ -322,6 +365,8 @@ export default function AgentCallList({ agentId }: AgentCallListProps) {
                         href={call.recording_url}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={(event) => event.stopPropagation()}
+                        onKeyDown={(event) => event.stopPropagation()}
                         className="inline-flex items-center gap-1 rounded border border-[#273449] bg-[#151D32] px-2.5 py-1 text-xs font-medium text-[#24C8D8] transition hover:bg-[#273449]"
                       >
                         <Volume2 className="h-3 w-3" />
@@ -330,7 +375,22 @@ export default function AgentCallList({ agentId }: AgentCallListProps) {
                     )}
                     <SecondaryButton
                       size="sm"
-                      onClick={() => handleViewDetails(call)}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        handleViewDetails(call);
+                      }}
+                      onKeyDown={(event) => event.stopPropagation()}
+                    >
+                      <FileText className="h-3.5 w-3.5 text-[#24C8D8]" />
+                      View Details
+                    </SecondaryButton>
+                    <SecondaryButton
+                      size="sm"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        handleViewDetails(call);
+                      }}
+                      onKeyDown={(event) => event.stopPropagation()}
                     >
                       <Sparkles className="h-3.5 w-3.5 text-[#7657F6]" />
                       Intelligence
@@ -443,8 +503,27 @@ export default function AgentCallList({ agentId }: AgentCallListProps) {
                   </h3>
                 </div>
                 <div className="max-h-60 overflow-y-auto rounded-xl border border-[#273449] bg-[#0E1528] p-4 font-mono text-xs leading-relaxed text-[#F5F7FC]">
-                  {selectedCall.transcript ? (
+                  {hasInlineTranscript ? (
                     <p className="whitespace-pre-wrap">{selectedCall.transcript}</p>
+                  ) : isLoadingTranscripts ? (
+                    <p className="text-[#94A3B8]">Loading transcript...</p>
+                  ) : isTranscriptError ? (
+                    <p className="text-rose-400">
+                      Unable to load transcript for this session.
+                    </p>
+                  ) : usableTranscriptRows.length > 0 ? (
+                    <div className="space-y-2.5">
+                      {usableTranscriptRows.map((entry) => (
+                        <div key={entry.id}>
+                          <span className="font-semibold capitalize text-[#24C8D8]">
+                            {entry.speaker}:{" "}
+                          </span>
+                          <span className="whitespace-pre-wrap text-[#F5F7FC]">
+                            {entry.message}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   ) : (
                     <p className="text-[#94A3B8]">
                       No transcript recorded for this session.
@@ -460,18 +539,42 @@ export default function AgentCallList({ agentId }: AgentCallListProps) {
                     <div className="flex items-center gap-2">
                       <Sparkles className="h-4 w-4 text-[#24C8D8]" />
                       <h3 className="text-sm font-semibold text-[#F5F7FC]">
-                        AI Call Intelligence
+                        Rule-Based Call Intelligence
                       </h3>
                     </div>
                     <p className="mt-1 text-xs text-[#94A3B8]">
-                      Extract prospect sentiment, lead qualification score, objections, and deal recommendations.
+                      Extract prospect sentiment, lead qualification score, objections, and deal recommendations using deterministic keyword analysis.
                     </p>
+                    {!isLoadingTranscripts && !hasValidTranscript && (
+                      <p className="mt-1.5 text-xs text-amber-300">
+                        Transcript required before running analysis.
+                      </p>
+                    )}
+                    {isLoadingIntelligence && (
+                      <p className="mt-1.5 text-xs text-[#94A3B8]">
+                        Loading saved analysis...
+                      </p>
+                    )}
+                    {!isLoadingIntelligence && !isIntelligenceError && !intelligence && (
+                      <p className="mt-1.5 text-xs text-[#94A3B8]">
+                        Analysis not yet available
+                      </p>
+                    )}
+                    {isIntelligenceError && (
+                      <p className="mt-1.5 text-xs text-rose-400">
+                        Unable to load saved analysis for this session.
+                      </p>
+                    )}
                   </div>
 
                   <PrimaryButton
                     size="sm"
-                    onClick={handleAnalyzeCall}
+                    onClick={() => {
+                      if (!hasValidTranscript) return;
+                      handleAnalyzeCall();
+                    }}
                     loading={analyzeMutation.isPending}
+                    disabled={!hasValidTranscript || isLoadingTranscripts}
                   >
                     <Sparkles className="h-3.5 w-3.5" />
                     Analyze Session

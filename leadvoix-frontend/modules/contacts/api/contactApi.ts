@@ -16,7 +16,7 @@ export const getContacts = async (
   sort_by = "created_at",
   order = "desc"
 ): Promise<ContactListResponse> => {
-  const response = await api.get("/contacts", {
+  const response = await api.get("/contacts/", {
     params: {
       page,
       limit,
@@ -34,7 +34,7 @@ export const getContacts = async (
 export const createContact = async (
   data: CreateContactPayload
 ): Promise<Contact> => {
-  const response = await api.post("/contacts", data);
+  const response = await api.post("/contacts/", data);
   return response.data;
 };
 

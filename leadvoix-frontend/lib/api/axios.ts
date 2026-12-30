@@ -1,8 +1,13 @@
 import axios from "axios";
 import { tokenStorage } from "@/lib/api/tokenStorage";
 
+const apiBaseUrl =
+  process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_REF === "staging"
+    ? "https://leadvoix-backend-staging.onrender.com"
+    : process.env.NEXT_PUBLIC_API_URL;
+
 const api = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL,
+  baseURL: apiBaseUrl,
   headers: {
     "Content-Type": "application/json",
   },

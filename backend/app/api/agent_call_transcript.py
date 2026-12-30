@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from backend.app.db.database import get_db
 from backend.app.models.agent_call import AgentCall
 from backend.app.models.user import User
-from backend.app.utils.dependencies import get_current_user
+from backend.app.utils.dependencies import get_current_user, get_current_org_admin_user
 
 from backend.app.services.agent_call import get_agent_call
 
@@ -205,7 +205,7 @@ def delete_transcript(
     call_id: int,
     transcript_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_org_admin_user),
 ):
     transcript = get_agent_call_transcript(
         db,

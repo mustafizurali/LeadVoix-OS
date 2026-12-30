@@ -13,7 +13,7 @@ export default function EnterpriseFaq() {
   const faqs = [
     {
       q: "How does the 7-Day Free Trial work?",
-      a: "The free trial includes up to 30 calling minutes and 7 days of platform access to explore autonomous agent creation and CRM pipeline automation. No credit card is required to sign up, with zero automatic renewal or billing obligations. Please note that automated backend quota enforcement is currently in active development on our platform roadmap.",
+      a: "The free trial includes up to 30 lifetime calling minutes and 7 days of platform access to explore AI agent creation and CRM pipeline automation. No credit card is required to sign up, with zero automatic renewal or billing obligations. Calling pauses automatically once your 30 minutes or 7 days are reached.",
     },
     {
       q: "Can we use our existing company phone numbers?",
@@ -32,8 +32,8 @@ export default function EnterpriseFaq() {
       a: "LeadVoix agents operate with strict knowledge base guardrails. If a caller requests a human representative or asks questions outside the agent's authorized scope, the agent politely initiates a live transfer procedure to your designated sales desk or logs a high-priority callback task.",
     },
     {
-      q: "How does additional per-minute billing work?",
-      a: "Each plan comes with a generous monthly minute allocation (300, 1,000, or 2,500 minutes). Any usage beyond your monthly plan is billed at a flat rate of $0.25 per minute with zero surprise surcharges or variable fees.",
+      q: "What happens when I reach my monthly calling minutes?",
+      a: "Each plan includes a fixed monthly minute allocation (300, 1,000, or 2,500 minutes). When your included quota is exhausted, calling pauses automatically until your next billing cycle or until you upgrade your plan. No automatic overage charges are applied.",
     },
   ];
 

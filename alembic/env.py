@@ -17,7 +17,10 @@ config = context.config
 # Resolve migration database URL: prefers MIGRATION_DATABASE_URL (leadvoix_migrator role),
 # falling back to DATABASE_URL in development.
 migration_url = get_migration_database_url()
-config.set_main_option("sqlalchemy.url", migration_url)
+config.set_main_option(
+    "sqlalchemy.url",
+    migration_url.replace("%", "%%")
+)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

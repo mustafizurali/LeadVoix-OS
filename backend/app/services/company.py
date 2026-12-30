@@ -94,6 +94,12 @@ def update_company(
     company: CompanyUpdate,
     current_user: User,
 ):
+    if current_user.organization_id is None:
+        raise HTTPException(
+            status_code=400,
+            detail="User is not assigned to any organization",
+        )
+
     db_company = (
         db.query(Company)
         .filter(
@@ -125,6 +131,12 @@ def delete_company(
     company_id: int,
     current_user: User,
 ):
+    if current_user.organization_id is None:
+        raise HTTPException(
+            status_code=400,
+            detail="User is not assigned to any organization",
+        )
+
     db_company = (
         db.query(Company)
         .filter(

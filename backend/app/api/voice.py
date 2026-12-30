@@ -15,6 +15,7 @@ from twilio.twiml.voice_response import VoiceResponse, Gather
 
 from backend.app.core.config import settings
 from backend.app.db.database import get_db, SessionLocal
+from backend.app.models.activity import Activity
 from backend.app.models.agent import Agent
 from backend.app.models.agent_call import AgentCall
 from backend.app.models.agent_call_intelligence import AgentCallIntelligence
@@ -29,6 +30,7 @@ from backend.app.services.ai_voice_conversation import (
     EMPTY_INPUT_RESPONSE,
     FALLBACK_RESPONSE,
 )
+from backend.app.utils.phone import normalize_phone
 
 
 logger = logging.getLogger(__name__)
@@ -67,6 +69,25 @@ SUPPORTED_TWILIO_GATHER_LANGUAGES = {
     "it-IT",
     "pt-BR", "pt-PT",
 }
+
+
+OPENAI_TO_TWILIO_VOICE_MAP = {
+    "alloy": "Polly.Joanna",
+    "echo": "Polly.Matthew",
+    "fable": "Polly.Amy",
+    "onyx": "Polly.Brian",
+    "nova": "Polly.Kendra",
+    "shimmer": "Polly.Salli",
+}
+
+
+def resolve_twilio_voice(voice: Optional[str]) -> Optional[str]:
+    if not voice or not isinstance(voice, str):
+        return None
+    cleaned = voice.strip()
+    if not cleaned:
+        return None
+    return OPENAI_TO_TWILIO_VOICE_MAP.get(cleaned.lower(), cleaned)
 
 
 def resolve_gather_language(lang: Optional[str]) -> str:
@@ -249,8 +270,18 @@ def try_enqueue_call_processing_job(db: Session, agent_call: AgentCall) -> bool:
         .first()
         is not None
     )
+    crm_processed = (
+        db.query(Activity)
+        .filter(
+            Activity.organization_id == agent_call.organization_id,
+            Activity.agent_call_id == agent_call.id,
+            Activity.activity_type == "call",
+        )
+        .first()
+        is not None
+    )
 
-    if already_analyzed:
+    if already_analyzed and crm_processed:
         return False
 
     return enqueue_job_on_conflict_do_nothing(db, agent_call.id)
@@ -407,6 +438,93 @@ def twiml_response(response: VoiceResponse) -> Response:
     )
 
 
+def resolve_inbound_agent_and_call(
+    db: Session,
+    to_number: str,
+    from_number: str = "",
+    call_sid: str = "",
+    auto_progress: bool = True,
+) -> tuple[Optional[Agent], Optional[AgentCall]]:
+    """
+    Resolves an inbound Twilio call strictly by destination Twilio phone number (E.164).
+    Fails closed for unknown, ambiguous, or inactive agent mappings.
+    """
+    norm_to, ext = normalize_phone(to_number)
+    if not norm_to or not norm_to.startswith("+") or ext is not None:
+        logger.warning("Inbound call rejected: invalid or missing destination number")
+        return None, None
+
+    matching_agents = (
+        db.query(Agent)
+        .filter(Agent.twilio_phone_number_normalized == norm_to)
+        .all()
+    )
+    if len(matching_agents) == 0:
+        logger.warning("Inbound call rejected: unassigned destination number %s", norm_to)
+        return None, None
+    if len(matching_agents) > 1:
+        logger.error("Inbound call rejected: ambiguous mapping for destination number %s", norm_to)
+        return None, None
+
+    agent = matching_agents[0]
+    if not agent.is_active:
+        logger.warning("Inbound call rejected: mapped agent %s is inactive", agent.id)
+        return None, None
+
+    clean_sid = call_sid.strip() if call_sid else ""
+    if clean_sid:
+        existing_call = (
+            db.query(AgentCall)
+            .filter(AgentCall.provider_call_id == clean_sid)
+            .first()
+        )
+        if existing_call:
+            if (
+                existing_call.agent_id != agent.id
+                or existing_call.organization_id != agent.organization_id
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Twilio Call SID does not match mapped agent or organization",
+                )
+            if auto_progress and existing_call.status in ("queued", "initiated"):
+                existing_call.status = "in-progress"
+                if not existing_call.started_at:
+                    existing_call.started_at = datetime.now(timezone.utc)
+                db.commit()
+                db.refresh(existing_call)
+            return agent, existing_call
+
+    clean_from = from_number.strip() if from_number else ""
+    norm_from, from_ext = normalize_phone(clean_from)
+
+    from backend.app.services.subscription import (
+        DEFAULT_OUTBOUND_RESERVATION_SECONDS,
+        enforce_call_minute_limit,
+    )
+
+    remaining_seconds = enforce_call_minute_limit(db, agent.organization_id, lock=True)
+    hold_seconds = min(remaining_seconds, DEFAULT_OUTBOUND_RESERVATION_SECONDS)
+
+    now = datetime.now(timezone.utc)
+    agent_call = AgentCall(
+        agent_id=agent.id,
+        organization_id=agent.organization_id,
+        caller_phone=clean_from or None,
+        caller_phone_normalized=norm_from,
+        caller_phone_extension=from_ext,
+        direction="inbound",
+        status="in-progress" if auto_progress else "queued",
+        provider_call_id=clean_sid or None,
+        started_at=now if auto_progress else None,
+        reserved_seconds=hold_seconds,
+    )
+    db.add(agent_call)
+    db.commit()
+    db.refresh(agent_call)
+    return agent, agent_call
+
+
 async def resolve_agent_and_call(
     db: Session,
     agent_id: Optional[int],
@@ -487,41 +605,90 @@ async def resolve_agent_and_call(
 async def answer_call(
     agent_id: Optional[int] = None,
     call_id: Optional[int] = None,
+    correlation_id: Optional[str] = None,
     call_sid: str = Form("", alias="CallSid"),
+    to_number: str = Form("", alias="To"),
+    called_number: str = Form("", alias="Called"),
+    from_number: str = Form("", alias="From"),
     db: Session = Depends(get_db),
 ):
-    agent, agent_call = await resolve_agent_and_call(
-        db=db,
-        agent_id=agent_id,
-        call_id=call_id,
-        call_sid=call_sid,
-        auto_progress=True,
-    )
+    if agent_id is None and call_id is None and correlation_id and correlation_id.strip():
+        clean_corr = correlation_id.strip()
+        agent_call = (
+            db.query(AgentCall)
+            .filter(AgentCall.correlation_id == clean_corr)
+            .first()
+        )
+        agent = (
+            db.query(Agent)
+            .filter(
+                Agent.id == agent_call.agent_id,
+                Agent.organization_id == agent_call.organization_id,
+                Agent.is_active == True,
+            )
+            .first()
+            if agent_call
+            else None
+        )
+        clean_sid = call_sid.strip() if isinstance(call_sid, str) else ""
+        if agent_call and clean_sid:
+            if agent_call.provider_call_id and agent_call.provider_call_id != clean_sid:
+                agent = None
+                agent_call = None
+            elif not agent_call.provider_call_id:
+                agent_call.provider_call_id = clean_sid
+                db.commit()
+                db.refresh(agent_call)
+    elif agent_id is None and call_id is None:
+        try:
+            agent, agent_call = resolve_inbound_agent_and_call(
+                db=db,
+                to_number=to_number or called_number,
+                from_number=from_number,
+                call_sid=call_sid,
+                auto_progress=True,
+            )
+        except HTTPException as exc:
+            if exc.status_code == status.HTTP_403_FORBIDDEN:
+                response = VoiceResponse()
+                response.say(
+                    "This business line is temporarily unavailable. Please try again later. Goodbye."
+                )
+                response.hangup()
+                return twiml_response(response)
+            raise
+    else:
+        agent, agent_call = await resolve_agent_and_call(
+            db=db,
+            agent_id=agent_id,
+            call_id=call_id,
+            call_sid=call_sid,
+            auto_progress=True,
+        )
+
+    if not agent or not agent_call:
+        response = VoiceResponse()
+        response.say("This number is not currently assigned to an active agent. Goodbye.")
+        response.hangup()
+        return twiml_response(response)
 
     base_url = (settings.BACKEND_BASE_URL or "").rstrip("/")
-    if agent and agent_call:
-        action_url = (
-            f"{base_url}/voice/twilio/process?"
-            f"agent_id={agent.id}&call_id={agent_call.id}&turn=1"
-        )
-        greeting = agent.greeting_message or (
-            f"Hello. I am {agent.name}. "
-            "I am an artificial intelligence voice assistant. "
-            "How can I help you today?"
-        )
-    else:
-        action_url = f"{base_url}/voice/twilio/process"
-        greeting = (
-            "Hello. I am LeadVoix AI. "
-            "I am an artificial intelligence voice assistant. "
-            "How can I help you today?"
-        )
+    action_url = (
+        f"{base_url}/voice/twilio/process?"
+        f"agent_id={agent.id}&call_id={agent_call.id}&turn=1"
+    )
+    greeting = agent.greeting_message or (
+        f"Hello. I am {agent.name}. "
+        "I am an artificial intelligence voice assistant. "
+        "How can I help you today?"
+    )
 
     response = VoiceResponse()
 
     say_kwargs = {}
-    if agent and agent.voice:
-        say_kwargs["voice"] = agent.voice
+    resolved_voice = resolve_twilio_voice(agent.voice if agent else None)
+    if resolved_voice:
+        say_kwargs["voice"] = resolved_voice
 
     gather_language = resolve_gather_language(agent.language if agent else None)
 
@@ -614,8 +781,9 @@ async def process_speech(
 
     base_url = (settings.BACKEND_BASE_URL or "").rstrip("/")
     say_kwargs = {}
-    if agent.voice:
-        say_kwargs["voice"] = agent.voice
+    resolved_voice = resolve_twilio_voice(agent.voice)
+    if resolved_voice:
+        say_kwargs["voice"] = resolved_voice
 
     gather_language = resolve_gather_language(agent.language if agent else None)
 
@@ -818,6 +986,7 @@ async def call_status_callback(
     background_tasks: BackgroundTasks,
     agent_id: Optional[int] = None,
     call_id: Optional[int] = None,
+    correlation_id: Optional[str] = None,
     call_sid: str = Form("", alias="CallSid"),
     call_status: str = Form("", alias="CallStatus"),
     call_duration: Optional[str] = Form(None, alias="CallDuration"),
@@ -839,13 +1008,48 @@ async def call_status_callback(
             "detail": f"Unsupported or empty callback status '{call_status}'",
         }
 
-    agent, agent_call = await resolve_agent_and_call(
-        db=db,
-        agent_id=agent_id,
-        call_id=call_id,
-        call_sid=call_sid,
-        auto_progress=False,
-    )
+    if agent_id is None and call_id is None and correlation_id and correlation_id.strip():
+        clean_corr = correlation_id.strip()
+        agent_call = (
+            db.query(AgentCall)
+            .filter(AgentCall.correlation_id == clean_corr)
+            .first()
+        )
+        agent = (
+            db.query(Agent)
+            .filter(
+                Agent.id == agent_call.agent_id,
+                Agent.organization_id == agent_call.organization_id,
+            )
+            .first()
+            if agent_call
+            else None
+        )
+    elif agent_id is None and call_id is None and call_sid and call_sid.strip():
+        clean_sid = call_sid.strip()
+        agent_call = (
+            db.query(AgentCall)
+            .filter(AgentCall.provider_call_id == clean_sid)
+            .first()
+        )
+        agent = (
+            db.query(Agent)
+            .filter(
+                Agent.id == agent_call.agent_id,
+                Agent.organization_id == agent_call.organization_id,
+            )
+            .first()
+            if agent_call
+            else None
+        )
+    else:
+        agent, agent_call = await resolve_agent_and_call(
+            db=db,
+            agent_id=agent_id,
+            call_id=call_id,
+            call_sid=call_sid,
+            auto_progress=False,
+        )
 
     if not agent or not agent_call:
         return {"status": "ignored", "detail": "No agent or call context"}
@@ -867,18 +1071,25 @@ async def call_status_callback(
             "detail": f"Stale callback '{normalized_status}' ignored for terminal call",
         }
 
-    # If call is not yet terminal, update status and set ended_at when transitioning to terminal
+    # If an early callback arrives before Phase 3 persists provider_call_id, attach it safely
+    if not agent_call.provider_call_id and isinstance(call_sid, str) and call_sid.strip():
+        agent_call.provider_call_id = call_sid.strip()
+
+    # If call is not yet terminal, update status and set ended_at / release reservation on terminal transition
     if not is_already_terminal:
         agent_call.status = normalized_status
-        if is_new_status_terminal and not agent_call.ended_at:
-            agent_call.ended_at = datetime.now(timezone.utc)
+        if is_new_status_terminal:
+            agent_call.reserved_seconds = 0
+            agent_call.reservation_expires_at = None
+            if not agent_call.ended_at:
+                agent_call.ended_at = datetime.now(timezone.utc)
 
     # Set started_at only on the first answered / in-progress event
     if not agent_call.started_at and normalized_status == "in-progress":
         agent_call.started_at = datetime.now(timezone.utc)
 
-    # Duration handling (valid for new or duplicate terminal callbacks)
-    if is_new_status_terminal or is_already_terminal:
+    # Duration handling: record on terminal transition, or backfill only when still missing on duplicates
+    if is_new_status_terminal and not is_already_terminal:
         if isinstance(call_duration, str) and call_duration.strip().isdigit():
             agent_call.duration = int(call_duration.strip())
         elif (
@@ -886,6 +1097,23 @@ async def call_status_callback(
             and agent_call.started_at
             and agent_call.ended_at
         ):
+            started = (
+                agent_call.started_at
+                if agent_call.started_at.tzinfo
+                else agent_call.started_at.replace(tzinfo=timezone.utc)
+            )
+            ended = (
+                agent_call.ended_at
+                if agent_call.ended_at.tzinfo
+                else agent_call.ended_at.replace(tzinfo=timezone.utc)
+            )
+            agent_call.duration = max(
+                0, int((ended - started).total_seconds())
+            )
+    elif is_already_terminal and agent_call.duration is None:
+        if isinstance(call_duration, str) and call_duration.strip().isdigit():
+            agent_call.duration = int(call_duration.strip())
+        elif agent_call.started_at and agent_call.ended_at:
             started = (
                 agent_call.started_at
                 if agent_call.started_at.tzinfo

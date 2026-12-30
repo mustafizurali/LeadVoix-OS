@@ -43,7 +43,10 @@ export default function DemoAndPartnerBooking() {
     };
 
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      const apiUrl =
+        process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_REF === "staging"
+          ? "https://leadvoix-backend-staging.onrender.com"
+          : process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
       const response = await fetch(`${apiUrl}/demo-requests/`, {
         method: "POST",
         headers: {
@@ -113,6 +116,11 @@ export default function DemoAndPartnerBooking() {
                 </div>
                 <span>Agency multi-client architecture & early-access roadmap briefing</span>
               </div>
+            </div>
+
+            {/* Minimal Text-Only Founder Identity */}
+            <div className="mt-8 border-t border-white/10 pt-5 text-xs text-slate-300">
+              <p className="font-medium text-white">SK Mustafizur Ali | Founder, LeadVoix AI</p>
             </div>
           </div>
 

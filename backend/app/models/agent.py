@@ -58,6 +58,18 @@ class Agent(Base):
         default=True,
     )
 
+    twilio_phone_number = Column(
+        String,
+        nullable=True,
+    )
+
+    twilio_phone_number_normalized = Column(
+        String(32),
+        nullable=True,
+        unique=True,
+        index=True,
+    )
+
     organization_id = Column(
         Integer,
         ForeignKey("organizations.id"),

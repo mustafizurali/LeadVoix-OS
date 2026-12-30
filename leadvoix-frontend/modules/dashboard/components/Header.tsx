@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import {
   Menu,
@@ -21,6 +22,7 @@ import { useBackendHealth } from "@/lib/hooks/useBackendHealth";
 
 export default function Header() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const pathname = usePathname();
   const { toggleMobile } = useSidebar();
 
@@ -65,6 +67,7 @@ export default function Header() {
   }, []);
 
   const handleLogout = () => {
+    queryClient.clear();
     logout();
     router.replace("/login");
   };
@@ -81,6 +84,7 @@ export default function Header() {
     if (pathname.startsWith("/agents")) return { section: "AI Voice", current: "Agents" };
     if (pathname.startsWith("/agent-calls")) return { section: "AI Voice", current: "Call Logs" };
     if (pathname.startsWith("/demo-requests")) return { section: "Admin", current: "Demo Requests" };
+    if (pathname.startsWith("/billing")) return { section: "System", current: "Billing" };
     if (pathname.startsWith("/settings")) return { section: "System", current: "Settings" };
     return { section: "LeadVoix OS", current: "Overview" };
   };

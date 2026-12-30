@@ -9,6 +9,7 @@ import DashboardGrid from "@/modules/dashboard/components/DashboardGrid";
 import RecentLeads from "@/modules/dashboard/components/RecentLeads";
 import ActivityFeed from "@/modules/dashboard/components/ActivityFeed";
 import AgentAnalytics from "@/modules/dashboard/components/AgentAnalytics";
+import GettingStartedCard from "@/components/onboarding/GettingStartedCard";
 import { useBackendHealth } from "@/lib/hooks/useBackendHealth";
 
 export default function DashboardPage() {
@@ -72,6 +73,9 @@ export default function DashboardPage() {
             </Link>
           </div>
         </div>
+
+        {/* Onboarding Quick Start Guide */}
+        <GettingStartedCard />
 
         {/* 1. KPI Metric Cards */}
         <section aria-label="Key Performance Indicators">

@@ -19,7 +19,7 @@ from backend.app.services.task import (
     delete_task,
 )
 
-from backend.app.utils.dependencies import get_current_user
+from backend.app.utils.dependencies import get_current_user, get_current_org_admin_user
 
 
 router = APIRouter(
@@ -114,7 +114,7 @@ def edit_task(
 def remove_task(
     task_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_org_admin_user),
 ):
     return delete_task(
         db,

@@ -896,13 +896,22 @@ def process_claimed_job(
             )
             return WorkerOutcome.NOT_ELIGIBLE
 
-        # 4. Idempotency check: if intelligence already exists
+        # 4. Idempotency check: skip only when both intelligence and CRM activity exist
         existing_intel = (
             worker_db.query(AgentCallIntelligence)
             .filter(AgentCallIntelligence.agent_call_id == agent_call.id)
             .first()
         )
-        if existing_intel:
+        existing_crm_activity = (
+            worker_db.query(Activity)
+            .filter(
+                Activity.organization_id == agent_call.organization_id,
+                Activity.agent_call_id == agent_call.id,
+                Activity.activity_type == "call",
+            )
+            .first()
+        )
+        if existing_intel and existing_crm_activity:
             fenced_ok = complete_job(
                 worker_db,
                 claimed_job.job_id,
@@ -983,18 +992,19 @@ def process_claimed_job(
             )
             return WorkerOutcome.FENCE_LOST
 
-        # 10. Stage AgentCallIntelligence and AgentCallSummary in worker_db
-        created_intelligence = AgentCallIntelligence(
-            agent_call_id=agent_call.id,
-            sentiment=analysis.get("sentiment"),
-            lead_score=analysis.get("lead_score"),
-            lead_temperature=analysis.get("lead_temperature"),
-            customer_intent=analysis.get("customer_intent"),
-            objections=analysis.get("objections"),
-            buying_signals=analysis.get("buying_signals"),
-            recommended_action=analysis.get("recommended_action"),
-        )
-        worker_db.add(created_intelligence)
+        # 10. Stage AgentCallIntelligence (if missing) and AgentCallSummary in worker_db
+        if not existing_intel:
+            created_intelligence = AgentCallIntelligence(
+                agent_call_id=agent_call.id,
+                sentiment=analysis.get("sentiment"),
+                lead_score=analysis.get("lead_score"),
+                lead_temperature=analysis.get("lead_temperature"),
+                customer_intent=analysis.get("customer_intent"),
+                objections=analysis.get("objections"),
+                buying_signals=analysis.get("buying_signals"),
+                recommended_action=analysis.get("recommended_action"),
+            )
+            worker_db.add(created_intelligence)
 
         existing_summary = (
             worker_db.query(AgentCallSummary)

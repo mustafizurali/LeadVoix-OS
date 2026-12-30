@@ -5,8 +5,9 @@ import signal
 import socket
 import sys
 import threading
+import time
 import uuid
-from typing import Callable, Optional
+from typing import Callable, Dict, Optional
 
 from sqlalchemy.orm import Session
 
@@ -16,6 +17,8 @@ from backend.app.services.call_processing_worker import (
     run_worker_cycle,
     reap_stale_dead_letter_jobs,
 )
+from backend.app.services.subscription import reconcile_stale_call_reservations
+from backend.app.services.twilio_reservation_recovery import build_twilio_lookup_adapter
 
 logger = logging.getLogger("leadvoix.worker")
 
@@ -66,6 +69,15 @@ class CallProcessingWorker:
         self.stop_event = threading.Event()
         self.cycles_completed = 0
         self.jobs_processed = 0
+        self.reconcile_interval_seconds = max(
+            1.0,
+            float(os.getenv("RESERVATION_RECONCILE_INTERVAL_SECONDS", "60.0")),
+        )
+        self.reconcile_batch_size = max(
+            1,
+            int(os.getenv("RESERVATION_RECONCILE_BATCH_SIZE", "25")),
+        )
+        self._last_reconcile_ts = 0.0
 
     def register_signal_handlers(self) -> None:
         """Registers OS signal handlers for graceful shutdown."""
@@ -107,6 +119,42 @@ class CallProcessingWorker:
         except Exception as exc:
             logger.warning("Error reaping dead letter jobs: %s", type(exc).__name__)
             return 0
+        finally:
+            db.close()
+
+    def reconcile_reservations(self, lookup_adapter=None) -> Dict[str, int]:
+        """Runs a bounded, idempotent stale reservation reconciliation pass."""
+        adapter = lookup_adapter if lookup_adapter is not None else build_twilio_lookup_adapter()
+        if adapter is None:
+            return {
+                "checked": 0,
+                "released_not_created": 0,
+                "reconciled_terminal": 0,
+                "reconciled_active": 0,
+                "deferred_indeterminate": 0,
+                "manual_reconciliation_required": 0,
+            }
+        db = self.db_factory()
+        try:
+            return reconcile_stale_call_reservations(
+                db,
+                batch_size=self.reconcile_batch_size,
+                lookup_provider_call=adapter,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Error reconciling stale reservations [worker_id=%s, error=%s]",
+                self.worker_id,
+                type(exc).__name__,
+            )
+            return {
+                "checked": 0,
+                "released_not_created": 0,
+                "reconciled_terminal": 0,
+                "reconciled_active": 0,
+                "deferred_indeterminate": 0,
+                "manual_reconciliation_required": 0,
+            }
         finally:
             db.close()
 
@@ -183,6 +231,11 @@ class CallProcessingWorker:
 
         try:
             while not self.stop_event.is_set():
+                now_mono = time.monotonic()
+                if now_mono - self._last_reconcile_ts >= self.reconcile_interval_seconds:
+                    self._last_reconcile_ts = now_mono
+                    self.reconcile_reservations()
+
                 outcome = self.run_once()
                 self.cycles_completed += 1
 

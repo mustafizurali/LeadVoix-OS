@@ -72,6 +72,18 @@ class AgentCall(Base):
         nullable=True,
     )
 
+    reserved_seconds = Column(
+        Integer,
+        nullable=True,
+        default=0,
+    )
+
+    reservation_expires_at = Column(
+        DateTime(timezone=True),
+        nullable=True,
+        index=True,
+    )
+
     transcript = Column(
         Text,
         nullable=True,
@@ -85,6 +97,13 @@ class AgentCall(Base):
     provider_call_id = Column(
         String,
         nullable=True,
+        index=True,
+    )
+
+    correlation_id = Column(
+        String(64),
+        nullable=True,
+        unique=True,
         index=True,
     )
 

@@ -1,3 +1,4 @@
+import logging
 from typing import Any, Dict, Optional
 
 from twilio.rest import Client
@@ -6,12 +7,18 @@ from twilio.base.exceptions import TwilioRestException
 from backend.app.core.config import settings
 from backend.app.services.voice_provider import VoiceProvider
 
+logger = logging.getLogger(__name__)
+
 
 class TwilioVoiceProvider(VoiceProvider):
     def __init__(self):
+        account_sid = (getattr(settings, "TWILIO_ACCOUNT_SID", None) or "").strip()
+        auth_token = (getattr(settings, "TWILIO_AUTH_TOKEN", None) or "").strip()
+        if not account_sid or not auth_token:
+            raise RuntimeError("Twilio credentials are not configured")
         self.client = Client(
-            settings.TWILIO_ACCOUNT_SID,
-            settings.TWILIO_AUTH_TOKEN,
+            account_sid,
+            auth_token,
         )
 
     def initiate_call(
@@ -20,6 +27,8 @@ class TwilioVoiceProvider(VoiceProvider):
         from_number: str,
         agent_id: int,
         call_id: Optional[int] = None,
+        time_limit: Optional[int] = None,
+        correlation_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         try:
             caller_id = from_number or settings.TWILIO_PHONE_NUMBER
@@ -28,11 +37,17 @@ class TwilioVoiceProvider(VoiceProvider):
             query_parts = [f"agent_id={agent_id}"]
             if call_id is not None:
                 query_parts.append(f"call_id={call_id}")
+            if correlation_id:
+                query_parts.append(f"correlation_id={correlation_id}")
             query_str = f"?{'&'.join(query_parts)}"
 
             status_callback_url = (
                 f"{base_url}/voice/twilio/status-callback{query_str}"
             )
+
+            extra_kwargs: Dict[str, Any] = {}
+            if time_limit is not None and time_limit > 0:
+                extra_kwargs["time_limit"] = int(time_limit)
 
             if "localhost" in base_url or "127.0.0.1" in base_url or not base_url:
                 call = self.client.calls.create(
@@ -40,6 +55,7 @@ class TwilioVoiceProvider(VoiceProvider):
                     from_=caller_id,
                     url="http://demo.twilio.com/docs/voice.xml",
                     method="GET",
+                    **extra_kwargs,
                 )
             else:
                 call = self.client.calls.create(
@@ -55,6 +71,7 @@ class TwilioVoiceProvider(VoiceProvider):
                         "completed",
                     ],
                     status_callback_method="POST",
+                    **extra_kwargs,
                 )
 
             return {
@@ -93,10 +110,8 @@ class TwilioVoiceProvider(VoiceProvider):
             ) from exc
 
         except Exception as exc:
-            import traceback
-            traceback.print_exc()
-            error_msg = getattr(exc, 'msg', str(exc))
-            print("\n>>> ASOL TWILIO ERROR:", error_msg, "\n")
+            error_msg = getattr(exc, "msg", str(exc))
+            logger.error("Twilio end_call unexpected error: %s", error_msg)
 
             from fastapi import HTTPException
             raise HTTPException(
